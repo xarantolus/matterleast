@@ -109,7 +109,7 @@ class ServerDatabase extends _$ServerDatabase {
       );
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -143,6 +143,9 @@ class ServerDatabase extends _$ServerDatabase {
       },
       from7To8: (m, schema) async {
         await m.addColumn(schema.channels, schema.channels.bannerInfo);
+      },
+      from8To9: (m, schema) async {
+        await m.addColumn(schema.postRanges, schema.postRanges.confirmed);
       },
     ),
   );

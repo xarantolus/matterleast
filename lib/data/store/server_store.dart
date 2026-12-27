@@ -910,6 +910,7 @@ class ServerStore {
         PostRange(
           earliest: r.earliest,
           latest: r.latest,
+          confirmed: r.confirmed,
           reachesStart: r.reachesStart,
         ),
     ];
@@ -931,6 +932,7 @@ class ServerStore {
             scopeId: scopeId,
             earliest: r.earliest,
             latest: r.latest,
+            confirmed: Value(r.confirmed),
             reachesStart: Value(r.reachesStart),
           ),
       ]);
@@ -1004,7 +1006,8 @@ class ServerStore {
             reachesStart: false,
           );
         }
-        return withNewer(ranges, anchor: newest.latest, latest: latest);
+        // Everything since the watermark confirms the stretch.
+        return withNewer(ranges, anchor: newest.confirmedEnd, latest: latest);
       }(),
     };
     await _writeRanges('channel', channelId, updated);
@@ -1833,11 +1836,13 @@ class ServerStore {
   ) async {
     final ranges = await rangesFor('channel', channelId);
     final newest = newestRange(ranges);
-    if (newest != null && newest != PostRange.empty) {
+    if (newest != null && newest.confirmedEnd.millisecondsSinceEpoch > 0) {
       await (db.update(db.myChannels)..where(
             (m) => m.channelId.equals(channelId) & m.postsFetchedAt.isNull(),
           ))
-          .write(MyChannelsCompanion(postsFetchedAt: Value(newest.latest)));
+          .write(
+            MyChannelsCompanion(postsFetchedAt: Value(newest.confirmedEnd)),
+          );
     }
     await _writeRanges('channel', channelId, withLivePost(ranges, at));
     if (rootId.isEmpty) return;

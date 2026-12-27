@@ -252,6 +252,57 @@ void main() {
     });
   });
 
+  group('history with a gap', () {
+    test('replies missed before a live one stay a gap that older pages '
+        'fill', () async {
+      var older = false;
+      serve((r) {
+        if (!r.path.endsWith('/thread')) return null;
+        if ((r.raw.uri.queryParameters['fromPost'] ?? '').isNotEmpty) {
+          older = true;
+          return ok(answer(thread(replies(1, 70)), hasNext: false));
+        }
+        return ok(answer(thread(replies(71, 130)), hasNext: true));
+      });
+      await storeThread(replies(1, 3));
+      await live(msg('r130', 130, root: 'root'));
+      await actions.refreshThread('root');
+
+      var list = await shown(rootId: 'root');
+      expect(list.first, 'r71', reason: 'not r1 with a hole after r3');
+      expect(list, hasLength(60));
+
+      await actions.olderInThread(
+        'root',
+        oldestId: 'r71',
+        oldestAt: start.add(const Duration(seconds: 71)),
+      );
+      expect(older, isTrue);
+      list = await shown(rootId: 'root');
+      expect(list, [for (var i = 1; i <= 130; i++) 'r$i']);
+    });
+
+    test('more channel changes than one answer holds leave a gap, also after '
+        'a live message', () async {
+      await storePage([msg('c2', 2), msg('c1', 1)], size: 2);
+      await live(msg('c5000', 5000));
+      serve((r) {
+        if (r.path != channelPosts) return null;
+        final since = r.raw.uri.queryParameters.containsKey('since');
+        return ok(
+          answer([
+            for (var i = since ? 1000 : 60; i >= 1; i--)
+              msg('c${4940 + i}', 4940 + i),
+          ], older: 'c4940'),
+        );
+      });
+      expect(await actions.refreshChannel(channelId), isTrue);
+      final list = await shown();
+      expect(list, isNot(contains('c2')));
+      expect(list, contains('c5000'));
+    });
+  });
+
   group('the watermark', () {
     String? sinceAsked() => server.seen
         .where((r) => r.path == channelPosts)

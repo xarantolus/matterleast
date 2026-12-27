@@ -132,9 +132,10 @@ class Conversation extends _$Conversation {
     if (!_isThread) {
       // Stay in the stretch of history stored now, even if the refresh
       // finds a gap and stores the newest messages apart.
-      _rangeAt = newestRange(
+      final stored = newestRange(
         await session.store.rangesFor('channel', channelId),
-      )?.latest;
+      );
+      _rangeAt = stored?.confirmed ?? stored?.latest;
     }
     final saved = facts.saved;
     if (!_isThread && saved != null) {
