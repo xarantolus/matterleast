@@ -374,6 +374,7 @@ class ServerConnection {
   }
 
   final _caughtUp = StreamController<void>.broadcast();
+  final _entered = StreamController<void>.broadcast();
   final _notices = StreamController<String>.broadcast();
 
   /// Messages from the server or a plugin to show the user, such as a
@@ -388,6 +389,10 @@ class ServerConnection {
   /// missed, or could not be fetched; open conversations then fetch what they
   /// lack.
   Stream<void> get caughtUp => _caughtUp.stream;
+
+  /// As [caughtUp], but only when the entry data did arrive: for what takes
+  /// the stored messages as all there were.
+  Stream<void> get entered => _entered.stream;
 
   /// Events may have been missed: the entry data first, then Home's lists,
   /// which only a fresh fetch brings up to date, and open conversations.
@@ -414,10 +419,12 @@ class ServerConnection {
       // Direct messages it stored may name people not polled yet.
       presence.refresh();
       if (!_caughtUp.isClosed) _caughtUp.add(null);
-      await entry.behind;
-      if (!light || _outage.elapsed >= longOutage) {
-        await inbox.refresh(force: true, quiet: quiet, rerun: rerun);
-      }
+      if (!_entered.isClosed) _entered.add(null);
+      await Future.wait([
+        entry.behind,
+        if (!light || _outage.elapsed >= longOutage)
+          inbox.refresh(force: true, quiet: quiet, rerun: rerun),
+      ]);
       _settle(asOf);
     } on Object catch (e) {
       _caughtUpNow();
@@ -470,6 +477,7 @@ class ServerConnection {
     _live.dispose();
     _catchingUp.dispose();
     await _caughtUp.close();
+    await _entered.close();
     await _notices.close();
     await _applied.close();
   }

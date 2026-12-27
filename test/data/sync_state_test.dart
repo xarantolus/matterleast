@@ -156,15 +156,21 @@ void main() {
           ? error(500, 'down')
           : entry(r, channel: channelJson(total: 3, lastPost: 20));
       var caughtUp = 0;
-      final sub = session.connection.caughtUp.listen((_) => caughtUp++);
-      addTearDown(sub.cancel);
+      var entered = 0;
+      final subs = [
+        session.connection.caughtUp.listen((_) => caughtUp++),
+        session.connection.entered.listen((_) => entered++),
+      ];
+      addTearDown(() => Future.wait([for (final s in subs) s.cancel()]));
       await connect();
       hello();
       await eventually(() => requests('/api/v4/users/me') >= 2);
       await eventually(() => caughtUp > 0);
       expect((await badge()).unread, isFalse);
+      expect(entered, 0, reason: 'nothing to take as history yet');
       failing = false;
       await eventually(() async => (await badge()).unread);
+      await eventually(() => entered > 0);
     });
 
     test('a catch-up after lost events does not settle for a run whose '
