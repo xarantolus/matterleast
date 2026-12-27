@@ -210,6 +210,9 @@ class PostRanges extends Table {
 
   /// No older posts exist (or the server won't serve them).
   BoolColumn get reachesStart => boolean().withDefault(const Constant(false))();
+
+  /// How far fetches confirmed the stretch; live posts move [latest] only.
+  IntColumn get confirmed => integer().map(const Millis()).nullable()();
 }
 
 @DataClassName('ReactionRow')

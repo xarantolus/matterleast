@@ -24,10 +24,22 @@ class ConversationActions {
   ServerStore get _store => session.store;
   api.MattermostClient get _client => session.api.client;
 
-  Future<void> _run(String key, Object? owner, Future<void> Function() run) =>
-      session.runner.enqueue(
-        SyncJob(key: key, priority: SyncPriority.p0, owner: owner, run: run),
-      );
+  /// With [afterRunning], a job of [key] that already runs is not joined,
+  /// as its answer may be old; this one runs after it.
+  Future<void> _run(
+    String key,
+    Object? owner,
+    Future<void> Function() run, {
+    bool afterRunning = false,
+  }) => session.runner.enqueue(
+    SyncJob(
+      key: key,
+      priority: SyncPriority.p0,
+      owner: owner,
+      run: run,
+      rerun: afterRunning,
+    ),
+  );
 
   Future<T> _call<T>(Future<T> Function() request) => session.api.call(request);
 
@@ -39,9 +51,13 @@ class ConversationActions {
   /// newest page when nothing is stored. Returns true when more changed
   /// than one answer holds, so the newest page went into a range of its
   /// own and the stored history ends at a gap.
-  Future<bool> refreshChannel(String channelId, {Object? owner}) async {
+  Future<bool> refreshChannel(
+    String channelId, {
+    Object? owner,
+    bool afterRunning = false,
+  }) async {
     var capped = false;
-    await _run('channel-refresh:$channelId', owner, () async {
+    Future<void> refresh() async {
       final ranges = await _store.rangesFor('channel', channelId);
       final plan = refreshPlan(
         hasRange: ranges.isNotEmpty,
@@ -75,12 +91,20 @@ class ConversationActions {
           }
       }
       await _missingUsers(channelId: channelId);
-    });
+    }
+
+    await _run(
+      'channel-refresh:$channelId',
+      owner,
+      refresh,
+      afterRunning: afterRunning,
+    );
     return capped;
   }
 
   Future<void> _newestPage(String channelId, bool crt) async {
     final group = await _attributes();
+    final newestStored = await _store.newestServerPostAt(channelId: channelId);
     final page = await _call(
       () => _client.posts.getPostsForChannel(
         propertyGroup: group,
@@ -94,6 +118,7 @@ class ConversationActions {
       channelId: channelId,
       page: page,
       kind: PageKind.page,
+      newestStored: newestStored,
       requested: pageSize,
     );
   }
@@ -200,37 +225,47 @@ class ConversationActions {
       session.connection.entry.channelStats(channelId, owner: owner);
 
   /// The newest replies of a thread, with its first message.
-  Future<void> refreshThread(String rootId, {Object? owner}) =>
-      _run('thread-refresh:$rootId', owner, () async {
-        final crt = await _db.collapsedThreads();
-        final group = await _attributes();
-        final api.PostList page;
-        try {
-          page = await _call(
-            () => _client.posts.getPostThread(
-              propertyGroup: group,
-              postId: rootId,
-              perPage: pageSize,
-              direction: 'up',
-              collapsedThreads: crt,
-              collapsedThreadsExtended: crt,
-            ),
-          );
-        } on ServerError catch (e) {
-          if (!e.isNotFound) rethrow;
-          // Deleted while no event could tell us, replies and all.
-          final root = await _store.post(rootId);
-          if (root == null) rethrow;
-          await _store.applyDelete(rootId, at: root.updateAt ?? root.createAt);
-          return;
-        }
-        await _store.applyThreadPage(
-          rootId: rootId,
-          page: page,
-          reachesStart: !(page.hasNext ?? false),
+  Future<void> refreshThread(
+    String rootId, {
+    Object? owner,
+    bool afterRunning = false,
+  }) => _run(
+    'thread-refresh:$rootId',
+    owner,
+    afterRunning: afterRunning,
+    () async {
+      final crt = await _db.collapsedThreads();
+      final group = await _attributes();
+      final newestStored = await _store.newestServerPostAt(rootId: rootId);
+      final api.PostList page;
+      try {
+        page = await _call(
+          () => _client.posts.getPostThread(
+            propertyGroup: group,
+            postId: rootId,
+            perPage: pageSize,
+            direction: 'up',
+            collapsedThreads: crt,
+            collapsedThreadsExtended: crt,
+          ),
         );
-        await _missingUsers(rootId: rootId);
-      });
+      } on ServerError catch (e) {
+        if (!e.isNotFound) rethrow;
+        // Deleted while no event could tell us, replies and all.
+        final root = await _store.post(rootId);
+        if (root == null) rethrow;
+        await _store.applyDelete(rootId, at: root.updateAt ?? root.createAt);
+        return;
+      }
+      await _store.applyThreadPage(
+        rootId: rootId,
+        page: page,
+        reachesStart: !(page.hasNext ?? false),
+        newestStored: newestStored,
+      );
+      await _missingUsers(rootId: rootId);
+    },
+  );
 
   Future<void> olderInThread(
     String rootId, {
@@ -256,6 +291,7 @@ class ConversationActions {
       rootId: rootId,
       page: page,
       kind: PageKind.before,
+      anchor: oldestAt,
       reachesStart: !(page.hasNext ?? false),
     );
     await _missingUsers(rootId: rootId);

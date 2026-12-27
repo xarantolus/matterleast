@@ -14,7 +14,8 @@ Value<T> _opt<T extends Object>(T? value) =>
     value == null ? const Value.absent() : Value(value);
 
 /// Pure: whether a post as the server sent it may replace the stored copy.
-/// A deleted post stays deleted, and an answer made before a newer edit
+/// A deleted post stays deleted, unless the deletion was only concluded from
+/// an answer without it, which leaves no update time; and an answer made before a newer edit
 /// (or reaction, which moves the server's `update_at` too) must not undo it.
 /// Equal times pass: replies and previews change without moving it.
 bool postIsCurrent({
@@ -22,7 +23,7 @@ bool postIsCurrent({
   required DateTime? storedDeleteAt,
   required DateTime? incomingUpdateAt,
 }) {
-  if (storedDeleteAt != null) return false;
+  if (storedDeleteAt != null) return storedUpdateAt == null;
   if (storedUpdateAt == null || incomingUpdateAt == null) return true;
   return !incomingUpdateAt.isBefore(storedUpdateAt);
 }

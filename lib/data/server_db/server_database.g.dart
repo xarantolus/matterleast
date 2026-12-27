@@ -5750,6 +5750,15 @@ class $PostRangesTable extends PostRanges
     defaultValue: const Constant(false),
   );
   @override
+  late final GeneratedColumnWithTypeConverter<DateTime?, int> confirmed =
+      GeneratedColumn<int>(
+        'confirmed',
+        aliasedName,
+        true,
+        type: DriftSqlType.int,
+        requiredDuringInsert: false,
+      ).withConverter<DateTime?>($PostRangesTable.$converterconfirmedn);
+  @override
   List<GeneratedColumn> get $columns => [
     id,
     scope,
@@ -5757,6 +5766,7 @@ class $PostRangesTable extends PostRanges
     earliest,
     latest,
     reachesStart,
+    confirmed,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -5835,6 +5845,12 @@ class $PostRangesTable extends PostRanges
         DriftSqlType.bool,
         data['${effectivePrefix}reaches_start'],
       )!,
+      confirmed: $PostRangesTable.$converterconfirmedn.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.int,
+          data['${effectivePrefix}confirmed'],
+        ),
+      ),
     );
   }
 
@@ -5845,6 +5861,9 @@ class $PostRangesTable extends PostRanges
 
   static TypeConverter<DateTime, int> $converterearliest = const Millis();
   static TypeConverter<DateTime, int> $converterlatest = const Millis();
+  static TypeConverter<DateTime, int> $converterconfirmed = const Millis();
+  static TypeConverter<DateTime?, int?> $converterconfirmedn =
+      NullAwareTypeConverter.wrap($converterconfirmed);
 }
 
 class PostRangeRow extends DataClass implements Insertable<PostRangeRow> {
@@ -5858,6 +5877,9 @@ class PostRangeRow extends DataClass implements Insertable<PostRangeRow> {
 
   /// No older posts exist (or the server won't serve them).
   final bool reachesStart;
+
+  /// How far fetches confirmed the stretch; live posts move [latest] only.
+  final DateTime? confirmed;
   const PostRangeRow({
     required this.id,
     required this.scope,
@@ -5865,6 +5887,7 @@ class PostRangeRow extends DataClass implements Insertable<PostRangeRow> {
     required this.earliest,
     required this.latest,
     required this.reachesStart,
+    this.confirmed,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -5883,6 +5906,11 @@ class PostRangeRow extends DataClass implements Insertable<PostRangeRow> {
       );
     }
     map['reaches_start'] = Variable<bool>(reachesStart);
+    if (!nullToAbsent || confirmed != null) {
+      map['confirmed'] = Variable<int>(
+        $PostRangesTable.$converterconfirmedn.toSql(confirmed),
+      );
+    }
     return map;
   }
 
@@ -5894,6 +5922,9 @@ class PostRangeRow extends DataClass implements Insertable<PostRangeRow> {
       earliest: Value(earliest),
       latest: Value(latest),
       reachesStart: Value(reachesStart),
+      confirmed: confirmed == null && nullToAbsent
+          ? const Value.absent()
+          : Value(confirmed),
     );
   }
 
@@ -5909,6 +5940,7 @@ class PostRangeRow extends DataClass implements Insertable<PostRangeRow> {
       earliest: serializer.fromJson<DateTime>(json['earliest']),
       latest: serializer.fromJson<DateTime>(json['latest']),
       reachesStart: serializer.fromJson<bool>(json['reachesStart']),
+      confirmed: serializer.fromJson<DateTime?>(json['confirmed']),
     );
   }
   @override
@@ -5921,6 +5953,7 @@ class PostRangeRow extends DataClass implements Insertable<PostRangeRow> {
       'earliest': serializer.toJson<DateTime>(earliest),
       'latest': serializer.toJson<DateTime>(latest),
       'reachesStart': serializer.toJson<bool>(reachesStart),
+      'confirmed': serializer.toJson<DateTime?>(confirmed),
     };
   }
 
@@ -5931,6 +5964,7 @@ class PostRangeRow extends DataClass implements Insertable<PostRangeRow> {
     DateTime? earliest,
     DateTime? latest,
     bool? reachesStart,
+    Value<DateTime?> confirmed = const Value.absent(),
   }) => PostRangeRow(
     id: id ?? this.id,
     scope: scope ?? this.scope,
@@ -5938,6 +5972,7 @@ class PostRangeRow extends DataClass implements Insertable<PostRangeRow> {
     earliest: earliest ?? this.earliest,
     latest: latest ?? this.latest,
     reachesStart: reachesStart ?? this.reachesStart,
+    confirmed: confirmed.present ? confirmed.value : this.confirmed,
   );
   PostRangeRow copyWithCompanion(PostRangesCompanion data) {
     return PostRangeRow(
@@ -5949,6 +5984,7 @@ class PostRangeRow extends DataClass implements Insertable<PostRangeRow> {
       reachesStart: data.reachesStart.present
           ? data.reachesStart.value
           : this.reachesStart,
+      confirmed: data.confirmed.present ? data.confirmed.value : this.confirmed,
     );
   }
 
@@ -5960,14 +5996,22 @@ class PostRangeRow extends DataClass implements Insertable<PostRangeRow> {
           ..write('scopeId: $scopeId, ')
           ..write('earliest: $earliest, ')
           ..write('latest: $latest, ')
-          ..write('reachesStart: $reachesStart')
+          ..write('reachesStart: $reachesStart, ')
+          ..write('confirmed: $confirmed')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, scope, scopeId, earliest, latest, reachesStart);
+  int get hashCode => Object.hash(
+    id,
+    scope,
+    scopeId,
+    earliest,
+    latest,
+    reachesStart,
+    confirmed,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -5977,7 +6021,8 @@ class PostRangeRow extends DataClass implements Insertable<PostRangeRow> {
           other.scopeId == this.scopeId &&
           other.earliest == this.earliest &&
           other.latest == this.latest &&
-          other.reachesStart == this.reachesStart);
+          other.reachesStart == this.reachesStart &&
+          other.confirmed == this.confirmed);
 }
 
 class PostRangesCompanion extends UpdateCompanion<PostRangeRow> {
@@ -5987,6 +6032,7 @@ class PostRangesCompanion extends UpdateCompanion<PostRangeRow> {
   final Value<DateTime> earliest;
   final Value<DateTime> latest;
   final Value<bool> reachesStart;
+  final Value<DateTime?> confirmed;
   const PostRangesCompanion({
     this.id = const Value.absent(),
     this.scope = const Value.absent(),
@@ -5994,6 +6040,7 @@ class PostRangesCompanion extends UpdateCompanion<PostRangeRow> {
     this.earliest = const Value.absent(),
     this.latest = const Value.absent(),
     this.reachesStart = const Value.absent(),
+    this.confirmed = const Value.absent(),
   });
   PostRangesCompanion.insert({
     this.id = const Value.absent(),
@@ -6002,6 +6049,7 @@ class PostRangesCompanion extends UpdateCompanion<PostRangeRow> {
     required DateTime earliest,
     required DateTime latest,
     this.reachesStart = const Value.absent(),
+    this.confirmed = const Value.absent(),
   }) : scope = Value(scope),
        scopeId = Value(scopeId),
        earliest = Value(earliest),
@@ -6013,6 +6061,7 @@ class PostRangesCompanion extends UpdateCompanion<PostRangeRow> {
     Expression<int>? earliest,
     Expression<int>? latest,
     Expression<bool>? reachesStart,
+    Expression<int>? confirmed,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -6021,6 +6070,7 @@ class PostRangesCompanion extends UpdateCompanion<PostRangeRow> {
       if (earliest != null) 'earliest': earliest,
       if (latest != null) 'latest': latest,
       if (reachesStart != null) 'reaches_start': reachesStart,
+      if (confirmed != null) 'confirmed': confirmed,
     });
   }
 
@@ -6031,6 +6081,7 @@ class PostRangesCompanion extends UpdateCompanion<PostRangeRow> {
     Value<DateTime>? earliest,
     Value<DateTime>? latest,
     Value<bool>? reachesStart,
+    Value<DateTime?>? confirmed,
   }) {
     return PostRangesCompanion(
       id: id ?? this.id,
@@ -6039,6 +6090,7 @@ class PostRangesCompanion extends UpdateCompanion<PostRangeRow> {
       earliest: earliest ?? this.earliest,
       latest: latest ?? this.latest,
       reachesStart: reachesStart ?? this.reachesStart,
+      confirmed: confirmed ?? this.confirmed,
     );
   }
 
@@ -6067,6 +6119,11 @@ class PostRangesCompanion extends UpdateCompanion<PostRangeRow> {
     if (reachesStart.present) {
       map['reaches_start'] = Variable<bool>(reachesStart.value);
     }
+    if (confirmed.present) {
+      map['confirmed'] = Variable<int>(
+        $PostRangesTable.$converterconfirmedn.toSql(confirmed.value),
+      );
+    }
     return map;
   }
 
@@ -6078,7 +6135,8 @@ class PostRangesCompanion extends UpdateCompanion<PostRangeRow> {
           ..write('scopeId: $scopeId, ')
           ..write('earliest: $earliest, ')
           ..write('latest: $latest, ')
-          ..write('reachesStart: $reachesStart')
+          ..write('reachesStart: $reachesStart, ')
+          ..write('confirmed: $confirmed')
           ..write(')'))
         .toString();
   }
@@ -16194,6 +16252,7 @@ typedef $$PostRangesTableCreateCompanionBuilder = PostRangesCompanion Function({
   required DateTime earliest,
   required DateTime latest,
   Value<bool> reachesStart,
+  Value<DateTime?> confirmed,
 });
 typedef $$PostRangesTableUpdateCompanionBuilder = PostRangesCompanion Function({
   Value<int> id,
@@ -16202,6 +16261,7 @@ typedef $$PostRangesTableUpdateCompanionBuilder = PostRangesCompanion Function({
   Value<DateTime> earliest,
   Value<DateTime> latest,
   Value<bool> reachesStart,
+  Value<DateTime?> confirmed,
 });
 
 class $$PostRangesTableFilterComposer
@@ -16244,6 +16304,12 @@ class $$PostRangesTableFilterComposer
     column: $table.reachesStart,
     builder: (column) => ColumnFilters(column),
   );
+
+  ColumnWithTypeConverterFilters<DateTime?, DateTime, int> get confirmed =>
+      $composableBuilder(
+        column: $table.confirmed,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
 }
 
 class $$PostRangesTableOrderingComposer
@@ -16284,6 +16350,11 @@ class $$PostRangesTableOrderingComposer
     column: $table.reachesStart,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get confirmed => $composableBuilder(
+    column: $table.confirmed,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$PostRangesTableAnnotationComposer
@@ -16314,6 +16385,9 @@ class $$PostRangesTableAnnotationComposer
     column: $table.reachesStart,
     builder: (column) => column,
   );
+
+  GeneratedColumnWithTypeConverter<DateTime?, int> get confirmed =>
+      $composableBuilder(column: $table.confirmed, builder: (column) => column);
 }
 
 class $$PostRangesTableTableManager
@@ -16353,6 +16427,7 @@ class $$PostRangesTableTableManager
                 Value<DateTime> earliest = const Value.absent(),
                 Value<DateTime> latest = const Value.absent(),
                 Value<bool> reachesStart = const Value.absent(),
+                Value<DateTime?> confirmed = const Value.absent(),
               }) => PostRangesCompanion(
                 id: id,
                 scope: scope,
@@ -16360,6 +16435,7 @@ class $$PostRangesTableTableManager
                 earliest: earliest,
                 latest: latest,
                 reachesStart: reachesStart,
+                confirmed: confirmed,
               ),
           createCompanionCallback:
               ({
@@ -16369,6 +16445,7 @@ class $$PostRangesTableTableManager
                 required DateTime earliest,
                 required DateTime latest,
                 Value<bool> reachesStart = const Value.absent(),
+                Value<DateTime?> confirmed = const Value.absent(),
               }) => PostRangesCompanion.insert(
                 id: id,
                 scope: scope,
@@ -16376,6 +16453,7 @@ class $$PostRangesTableTableManager
                 earliest: earliest,
                 latest: latest,
                 reachesStart: reachesStart,
+                confirmed: confirmed,
               ),
           withReferenceMapper: (p0) => p0
               .map(

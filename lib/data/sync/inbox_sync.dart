@@ -161,6 +161,7 @@ class InboxSync {
 
   Future<void> _teamThreads(String teamId) async {
     final started = store.generation;
+    final followed = await store.followedThreads(teamId);
     final page = await server.call(
       () => _client.threads.getUserThreads(
         userId: 'me',
@@ -170,6 +171,7 @@ class InboxSync {
       ),
     );
     await store.applyThreads(teamId, page.threads, startedAt: started);
+    await store.unfollowAbsent(followed, page, requested: pageSize);
     await store.applyUsers([
       for (final t in page.threads)
         for (final u in t.participants)
