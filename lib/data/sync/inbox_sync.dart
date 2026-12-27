@@ -39,13 +39,20 @@ class InboxSync {
   Future<void> refresh({
     bool force = false,
     bool quiet = false,
+    bool rerun = false,
     SyncPriority priority = SyncPriority.p2,
   }) async {
     final jobs = <Future<void>>[];
     Future<void> maybe(String list, Future<void> Function() run) async {
       if (!force && !await _stale(list)) return;
       await runner.enqueue(
-        SyncJob(key: 'list:$list', priority: priority, quiet: quiet, run: run),
+        SyncJob(
+          key: 'list:$list',
+          priority: priority,
+          quiet: quiet,
+          rerun: rerun,
+          run: run,
+        ),
       );
     }
 
@@ -65,16 +72,22 @@ class InboxSync {
       key: 'threads:$teamId',
       priority: SyncPriority.p0,
       run: () async {
+        final started = store.generation;
         final unread = await server.call(
           () => _client.threads.getUserThreads(
             userId: 'me',
             teamId: teamId,
             unread: true,
             extended: true,
-            perPage: 200,
+            perPage: unreadThreadsPage,
           ),
         );
-        await store.applyThreads(teamId, unread.threads, allUnread: true);
+        await store.applyThreads(
+          teamId,
+          unread.threads,
+          allUnread: true,
+          startedAt: started,
+        );
         await _teamThreads(teamId);
         await _missingUsers();
       },
@@ -147,6 +160,7 @@ class InboxSync {
   }
 
   Future<void> _teamThreads(String teamId) async {
+    final started = store.generation;
     final page = await server.call(
       () => _client.threads.getUserThreads(
         userId: 'me',
@@ -155,7 +169,7 @@ class InboxSync {
         perPage: pageSize,
       ),
     );
-    await store.applyThreads(teamId, page.threads);
+    await store.applyThreads(teamId, page.threads, startedAt: started);
     await store.applyUsers([
       for (final t in page.threads)
         for (final u in t.participants)

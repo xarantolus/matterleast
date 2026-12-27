@@ -59,6 +59,13 @@ bool _refusedHandshake(Object? error) =>
     error is HandshakeException &&
     !error.message.contains('terminated during handshake');
 
+/// Whether asking again later may get the answer that [error] kept back.
+bool mayPass(Object error) => switch (error) {
+  Unreachable() || RequestTimeout() || Cancelled() => true,
+  ServerError(:final statusCode) => statusCode >= 500 || statusCode == 429,
+  _ => false,
+};
+
 /// The server answered with an error status; [id] is Mattermost's error id,
 /// such as `api.user.login.invalid_credentials_email_username`.
 final class ServerError extends ApiError {
