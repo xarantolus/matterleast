@@ -499,6 +499,7 @@ class ServerStore {
   /// The user left the channel or was removed from it.
   Future<void> removeChannel(String channelId) => db.transaction(() async {
     _changed(channelId);
+    await _forgetHistory(channelId);
     await (db.delete(db.channels)..where((c) => c.id.equals(channelId))).go();
     await (db.delete(
       db.myChannels,
@@ -508,6 +509,31 @@ class ServerStore {
     )..where((cc) => cc.channelId.equals(channelId))).go();
     _markRead((channelId: channelId, rootId: ''));
   });
+
+  /// Nothing says what is missed from now on, so the loaded stretches and
+  /// followed threads go. The posts stay for Home's lists; no screen shows
+  /// them as history until a fetched page covers them again.
+  Future<void> _forgetHistory(String channelId) async {
+    final roots = db.selectOnly(db.posts)
+      ..addColumns([db.posts.id])
+      ..where(db.posts.channelId.equals(channelId));
+    final threads = db.selectOnly(db.threads)
+      ..addColumns([db.threads.rootId])
+      ..where(db.threads.channelId.equals(channelId));
+    await (db.delete(db.postRanges)..where(
+          (r) =>
+              r.scope.equals('channel') & r.scopeId.equals(channelId) |
+              r.scope.equals('thread') &
+                  (r.scopeId.isInQuery(roots) | r.scopeId.isInQuery(threads)),
+        ))
+        .go();
+    await (db.delete(
+      db.threadTeams,
+    )..where((t) => t.rootId.isInQuery(threads))).go();
+    await (db.delete(
+      db.threads,
+    )..where((t) => t.channelId.equals(channelId))).go();
+  }
 
   /// The user left the team, or it was archived.
   Future<void> removeTeam(String teamId) => db.transaction(() async {

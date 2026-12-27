@@ -121,6 +121,31 @@ void main() {
   void serve(Reply? Function(SeenRequest r) handle) =>
       server.handle = (r) => handle(r) ?? emptyAnswer(r);
 
+  test('a channel left and joined again starts over, without what was '
+      'missed in between', () async {
+    await storePage([msg('c2', 2), msg('c1', 1)]);
+    await storeThread(replies(3, 3));
+    await store().applyThreads(teamId, [
+      api.UserThread.fromJson({
+        'id': 'root',
+        'last_reply_at': ms(3),
+        'post': msg('root', 0),
+      }),
+    ]);
+    await store().removeChannel(channelId);
+    expect(await store().rangesFor('channel', channelId), isEmpty);
+    expect(await store().rangesFor('thread', 'root'), isEmpty);
+    expect(
+      await InboxViews(
+        session.db,
+        serverUrl: '${session.url}',
+      ).teamThreads(teamId).first,
+      isEmpty,
+    );
+    await live(msg('c9', 9));
+    expect(await shown(), isNot(contains('c1')));
+  });
+
   test('a reconnect while the open conversation is still loading fetches '
       'again afterwards', () async {
     final first = Completer<void>();
