@@ -693,7 +693,8 @@ class ServerStore {
   /// [page], the newest followed threads by last reply, is the truth down
   /// to its oldest one: a thread of [before] (the [followedThreads] from
   /// before it was asked for) in that stretch and not in it was unfollowed
-  /// or deleted elsewhere.
+  /// or deleted elsewhere. The list never names a followed message without
+  /// replies, so one of those is not judged.
   Future<void> unfollowAbsent(
     Map<String, DateTime?> before,
     api.UserThreads page,
@@ -705,8 +706,9 @@ class ServerStore {
     final present = {for (final t in page.threads) t.id};
     final gone = [
       for (final MapEntry(key: id, value: at) in before.entries)
-        if (!present.contains(id) &&
-            (all || (oldest != null && at != null && at.isAfter(oldest))))
+        if (at != null &&
+            !present.contains(id) &&
+            (all || (oldest != null && at.isAfter(oldest))))
           id,
     ];
     if (gone.isEmpty) return;

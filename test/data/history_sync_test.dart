@@ -485,6 +485,21 @@ void main() {
       expect(await listed(), ['a', 'b', 'old']);
     });
 
+    test('one without replies, which the list never names, stays', () async {
+      await follow([followed('a', 10)]);
+      await store().applyThreadFollow(
+        'quiet',
+        following: true,
+        channelId: channelId,
+      );
+      await store().applyThreads(teamId, [
+        api.UserThread.fromJson({'id': 'silent', 'post': msg('silent', 0)}),
+      ]);
+      threads([followed('a', 10)], total: 1);
+      await session.connection.inbox.refreshTeamThreads(teamId);
+      expect(await listed(), ['a', 'silent']);
+    });
+
     test('one followed while the list is fetched stays', () async {
       await follow([followed('a', 10)]);
       server.handle = (r) async {
