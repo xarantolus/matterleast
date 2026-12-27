@@ -290,18 +290,30 @@ class Conversation extends _$Conversation {
         : posts.unfollowThread(team, rootId!));
   }
 
-  Future<void> _refresh() async {
+  /// A catch-up asked for while a refresh ran, whose answer may predate
+  /// what was missed.
+  var _refreshAgain = false;
+
+  Future<void> _refresh({bool afterRunning = false}) async {
     if (!ref.mounted) return;
     state = state.copyWith(refreshing: true, refreshFailure: null);
     try {
       if (_isThread) {
-        await _actions!.refreshThread(rootId!, owner: this);
+        await _actions!.refreshThread(
+          rootId!,
+          owner: this,
+          afterRunning: afterRunning,
+        );
         await _showReplyAsked();
       } else {
         // Centre on the asked-for message before the catch-up, so the
         // slim bar covers the wait and nothing moves afterwards.
         await _openHighlight();
-        await _actions!.refreshChannel(channelId, owner: this);
+        await _actions!.refreshChannel(
+          channelId,
+          owner: this,
+          afterRunning: afterRunning,
+        );
       }
       _fetched();
       await _raiseUnreadUntil();
@@ -317,6 +329,10 @@ class Conversation extends _$Conversation {
           refreshFailure: ApiError.of(e),
         );
       }
+    }
+    if (_refreshAgain) {
+      _refreshAgain = false;
+      await _catchUp();
     }
   }
 
@@ -393,9 +409,12 @@ class Conversation extends _$Conversation {
   /// After a reconnect that may have missed events: fetch what came since
   /// the newest stored message, as on opening.
   Future<void> _catchUp() async {
-    if (!ref.mounted || state.refreshing) return;
-    await _refresh();
-    if (!ref.mounted || state.refreshFailure != null) return;
+    if (!ref.mounted) return;
+    if (state.refreshing) {
+      _refreshAgain = true;
+      return;
+    }
+    await _refresh(afterRunning: true);
   }
 
   /// Follows the reader: more of the stored window, then older pages, near
