@@ -458,6 +458,24 @@ void main() {
       expect(await badge(), (unread: true, mentions: 1));
     });
 
+    test('is dropped for something newer even after an unsent message '
+        'from a device whose clock is ahead', () async {
+      await session.store.queuePost(
+        pendingPostId: 'mine',
+        channelId: channelId,
+        rootId: '',
+        userId: meId,
+        message: 'text',
+        createAt: at(50),
+      );
+      await readOffline(
+        channel: channelJson(total: 3, lastPost: 30),
+        member: memberJson(mentions: 1),
+      );
+      expect(requests(view), 1);
+      expect(await badge(), (unread: true, mentions: 1));
+    });
+
     test('gives way to marking unread elsewhere', () async {
       await session.store.applyChannelMember(
         api.ChannelMember.fromJson(memberJson(viewed: 5)),

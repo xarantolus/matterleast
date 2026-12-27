@@ -199,9 +199,13 @@ class ServerStore {
       db.myChannels,
     )..where((m) => m.channelId.equals(channelId))).getSingleOrNull();
     // The end of the loaded history: a channel that showed nothing has
-    // nothing to report as read.
-    final shown = await rangesFor('channel', channelId);
-    final upTo = shown.lastOrNull?.latest.millisecondsSinceEpoch;
+    // nothing to report as read. An unsent post stretches it to the device's
+    // clock, so never past the server's newest message.
+    final shown = newestRange(await rangesFor('channel', channelId))?.latest;
+    final newest = await db.newestPostAt(channelId: channelId);
+    final upTo = shown == null || newest == null
+        ? null
+        : math.min(shown.millisecondsSinceEpoch, newest.millisecondsSinceEpoch);
     await markViewed(channelId);
     if (mine == null || upTo == null) return;
     final key = '${SyncKeys.channelRead}$channelId';

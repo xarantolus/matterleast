@@ -2,6 +2,7 @@ import 'package:matterleast/api/api_error.dart';
 import 'package:matterleast/api/generated/export.dart' as api;
 import 'package:matterleast/api/server_api.dart';
 import 'package:matterleast/data/store/server_store.dart';
+import 'package:matterleast/data/wait_limited.dart';
 import 'package:matterleast/domain/read_report.dart';
 import 'package:matterleast/log.dart';
 
@@ -55,32 +56,44 @@ class ReadReports {
   /// state is then taken. What fails stays for the next time, and a server
   /// that doesn't answer is not asked about the rest.
   Future<void> flush() async {
-    for (final MapEntry(key: channelId, value: report)
-        in (await store.channelReads()).entries) {
-      final answered = await _attempt(
-        () => _flushChannel(channelId, report),
-        refused: () => store.dropChannelRead(channelId, upTo: report.upTo),
-      );
-      if (!answered) return;
+    var answering = true;
+    Future<void> attempt(
+      Future<void> Function() report,
+      Future<void> Function() refused,
+    ) async {
+      if (answering && !await _attempt(report, refused: refused)) {
+        answering = false;
+      }
     }
-    for (final MapEntry(key: rootId, value: report)
-        in (await store.threadReads()).entries) {
-      final answered = await _attempt(
-        () => _flushThread(rootId, report),
-        refused: () => store.dropThreadRead(rootId, upTo: report.upTo),
-      );
-      if (!answered) return;
-    }
+
+    await waitLimited(
+      (await store.channelReads()).entries,
+      (e) => attempt(
+        () => _flushChannel(e.key, e.value),
+        () => store.dropChannelRead(e.key, upTo: e.value.upTo),
+      ),
+    );
+    await waitLimited(
+      (await store.threadReads()).entries,
+      (e) => attempt(
+        () => _flushThread(e.key, e.value),
+        () => store.dropThreadRead(e.key, upTo: e.value.upTo),
+      ),
+    );
   }
 
   Future<void> _flushChannel(String channelId, ReadReport report) async {
-    final channel = await server.call(
-      () => _client.channels.getChannel(channelId: channelId),
+    final asked = (
+      server.call(() => _client.channels.getChannel(channelId: channelId)),
+      server.call(
+        () => _client.channels.getChannelMember(
+          channelId: channelId,
+          userId: 'me',
+        ),
+      ),
     );
-    final member = await server.call(
-      () =>
-          _client.channels.getChannelMember(channelId: channelId, userId: 'me'),
-    );
+    await Future.wait<Object?>([asked.$1, asked.$2]);
+    final (channel, member) = (await asked.$1, await asked.$2);
     final newest = await store.db.collapsedThreads()
         ? channel.lastRootPostAt
         : channel.lastPostAt;
