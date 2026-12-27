@@ -71,6 +71,7 @@ void main() {
     List<Override> Function(String url)? more,
     bool panes = false,
     bool keys = false,
+    Duration watchInterval = const Duration(milliseconds: 100),
   }) async {
     db = memoryAppDatabase();
     addTearDown(db.close);
@@ -79,6 +80,7 @@ void main() {
       settle: false,
       trackRoutes: true,
       appDatabase: db,
+      watchInterval: watchInterval,
       builder: keys ? (_, child) => AppShortcuts(child: child!) : null,
       overrides: (url) => [
         railSelectionProvider.overrideWith(MemoryRailSelection.new),
@@ -309,6 +311,136 @@ void main() {
     await back(tester);
     expect(conversations(), findsNothing);
     await h.close(tester);
+  });
+
+  group('a message picked under a page over its open conversation', () {
+    final start_ = DateTime.utc(2026, 10, 26, 8);
+    Map<String, Object?> post(int i, {String rootId = ''}) => {
+      'id': 'n$i',
+      'channel_id': channelId,
+      'root_id': rootId,
+      'user_id': 'someone',
+      'create_at': start_.add(Duration(minutes: i)).millisecondsSinceEpoch,
+      'message': 'message $i',
+    };
+
+    Map<String, Object?> posts(
+      int newest,
+      int oldest, {
+      String rootId = '',
+    }) => {
+      'order': [for (var i = newest; i >= oldest; i--) 'n$i'],
+      'posts': {
+        for (var i = newest; i >= oldest; i--) 'n$i': post(i, rootId: rootId),
+      },
+    };
+
+    Reply answer(SeenRequest r) {
+      if (r.path == '/api/v4/posts/n50') return ok(post(50));
+      if (r.path == '/api/v4/posts/n1/thread') {
+        return ok({
+          'order': ['n1'],
+          'posts': {
+            'n1': post(1),
+            for (var i = 2; i <= 50; i++) 'n$i': post(i, rootId: 'n1'),
+          },
+        });
+      }
+      if (r.path == '/api/v4/channels/$channelId/posts') {
+        final query = r.raw.uri.queryParameters;
+        if (query['before'] == 'n50') return ok(posts(49, 20));
+        if (query['after'] == 'n50') return ok(posts(80, 51));
+        return ok(posts(200, 141));
+      }
+      if (r.path == '/api/v4/users/ids') return ok(<Object?>[]);
+      return emptyAnswer(r);
+    }
+
+    Finder message(int i) => find.text('message $i').hitTestable();
+
+    Future<void> pick(WidgetTester tester, int i, {String? rootId}) async {
+      unawaited(
+        openPage(
+          navigator(tester),
+          const Scaffold(body: Text('Search results')),
+        ),
+      );
+      await h.settle(tester);
+      expect(find.text('Search results'), findsOneWidget);
+      await open(tester, rootId: rootId, highlight: 'n$i');
+      expect(find.text('Search results'), findsNothing);
+    }
+
+    Future<void> scrollAway(WidgetTester tester) async {
+      await tester.drag(
+        find.byType(ConversationView).last,
+        const Offset(0, -20000),
+      );
+      await h.settle(tester);
+    }
+
+    for (final wide in [false, true]) {
+      Future<void> openAtBottom(WidgetTester tester, {String? rootId}) async {
+        tester.view.physicalSize = wide
+            ? const Size(1400, 900)
+            : const Size(400, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await start(tester, panes: wide);
+        server.handle = answer;
+        await open(tester, rootId: rootId);
+      }
+
+      final window = wide ? 'wide' : 'narrow';
+
+      testWidgets('is shown when it is loaded but far off screen, '
+          '$window', (tester) async {
+        await openAtBottom(tester);
+        expect(message(200), findsOneWidget);
+        expect(message(150), findsNothing);
+        await pick(tester, 150);
+        expect(message(150), findsOneWidget);
+
+        await scrollAway(tester);
+        expect(message(150), findsNothing);
+        await pick(tester, 150);
+        expect(message(150), findsOneWidget);
+        await h.close(tester);
+      });
+
+      testWidgets('is shown when it has to be fetched, $window', (
+        tester,
+      ) async {
+        await openAtBottom(tester);
+        await pick(tester, 50);
+        expect(message(50), findsOneWidget);
+        await h.close(tester);
+      });
+
+      testWidgets('is shown when it is a reply in the open thread, '
+          '$window', (tester) async {
+        await openAtBottom(tester, rootId: 'n1');
+        expect(message(10), findsNothing);
+        await pick(tester, 10, rootId: 'n1');
+        expect(message(10), findsOneWidget);
+        await h.close(tester);
+      });
+    }
+
+    testWidgets('is shown when a thread hides its channel in a window '
+        'without a thread pane', (tester) async {
+      tester.view.physicalSize = const Size(1000, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await start(tester, panes: true);
+      server.handle = answer;
+      await open(tester);
+      await open(tester, rootId: 'n1');
+      expect(find.byType(ChannelScreen), findsNothing);
+      await pick(tester, 150);
+      expect(message(150), findsOneWidget);
+      await h.close(tester);
+    });
   });
 
   group('Esc on a wide window', () {

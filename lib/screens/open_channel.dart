@@ -123,15 +123,20 @@ Future<void> openConversation(
       }
       navigator.popUntil((route) => route.isFirst);
     }
+    final visible = container.read(openPanesProvider).shownIn(windowClass);
     final shown = [
-      ?container.read(openPanesProvider).channel,
-      ?container.read(openPanesProvider).thread,
+      ?visible.main,
+      ?visible.side,
     ].where((t) => sameConversation(t, target)).firstOrNull;
     if (shown != null && _showsPostOnly(target)) {
       _showPost(container, shown, target.highlightPostId!);
       return;
     }
-    container.read(openPanesProvider.notifier).open(target);
+    final panes = container.read(openPanesProvider.notifier);
+    // Without a thread pane, a thread kept beside the channel would hide it.
+    target is ChannelTarget && !windowClass.showsThreadPane
+        ? panes.set(Panes(channel: target))
+        : panes.open(target);
     return;
   }
   final open = [
