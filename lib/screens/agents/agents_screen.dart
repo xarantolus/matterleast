@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matterleast/api/json/agents.dart';
 import 'package:matterleast/app/agent_providers.dart';
+import 'package:matterleast/app/platform.dart';
 import 'package:matterleast/app/today_provider.dart';
 import 'package:matterleast/data/actions/message_links.dart';
 import 'package:matterleast/domain/agent_stream.dart';
@@ -318,6 +319,7 @@ class _AskField extends StatelessWidget {
             Expanded(
               child: TextField(
                 controller: controller,
+                autofocus: isDesktop,
                 minLines: 1,
                 maxLines: 6,
                 textCapitalization: TextCapitalization.sentences,

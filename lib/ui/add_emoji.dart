@@ -54,6 +54,7 @@ class AddEmojiForm extends ConsumerStatefulWidget {
 
 class _AddEmojiFormState extends ConsumerState<AddEmojiForm> {
   final _name = TextEditingController();
+  final _nameFocus = FocusNode();
   EmojiImage? _image;
   String? _failure;
   var _busy = false;
@@ -61,6 +62,7 @@ class _AddEmojiFormState extends ConsumerState<AddEmojiForm> {
   @override
   void dispose() {
     _name.dispose();
+    _nameFocus.dispose();
     super.dispose();
   }
 
@@ -87,6 +89,7 @@ class _AddEmojiFormState extends ConsumerState<AddEmojiForm> {
         _name.text = suggestedEmojiName(image.fileName);
       }
     });
+    _nameFocus.requestFocus();
   }
 
   Future<void> _add() async {
@@ -187,6 +190,7 @@ class _AddEmojiFormState extends ConsumerState<AddEmojiForm> {
           const SizedBox(height: Spacing.lg),
           TextField(
             controller: _name,
+            focusNode: _nameFocus,
             enabled: !_busy,
             autocorrect: false,
             enableSuggestions: false,

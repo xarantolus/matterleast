@@ -190,6 +190,7 @@ class _InvitePeopleState extends ConsumerState<InvitePeopleScreen> {
         if (widget.rights.byEmail) ...[
           TextField(
             controller: _text,
+            autofocus: true,
             enabled: !_sending,
             minLines: 2,
             maxLines: 6,

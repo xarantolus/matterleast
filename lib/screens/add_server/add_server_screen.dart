@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:matterleast/app/platform.dart';
 import 'package:matterleast/app/providers.dart';
 import 'package:matterleast/domain/server_entry.dart';
 import 'package:matterleast/domain/server_url.dart';
@@ -118,6 +119,7 @@ class _AddServerScreenState extends ConsumerState<AddServerScreen> {
           const SizedBox(height: Spacing.xl),
           TextField(
             controller: _url,
+            autofocus: isDesktop,
             enabled: !state.checking,
             keyboardType: TextInputType.url,
             autocorrect: false,
