@@ -121,6 +121,44 @@ void main() {
   void serve(Reply? Function(SeenRequest r) handle) =>
       server.handle = (r) => handle(r) ?? emptyAnswer(r);
 
+  group('the watermark', () {
+    String? sinceAsked() => server.seen
+        .where((r) => r.path == channelPosts)
+        .map((r) => r.raw.uri.queryParameters['since'])
+        .nonNulls
+        .lastOrNull;
+
+    final morning = DateTime.utc(2026, 10, 25, 9).millisecondsSinceEpoch;
+
+    test('stays put when a message is opened from a link', () async {
+      serve((r) {
+        if (r.path == '/api/v4/posts/c50') return ok(msg('c50', 50));
+        final query = r.raw.uri.queryParameters;
+        if (r.path == channelPosts && query.containsKey('before')) {
+          return ok(answer([msg('c49', 49)], older: 'c48'));
+        }
+        return null;
+      });
+      await actions.aroundInChannel(channelId, 'c50');
+      await actions.refreshChannel(channelId);
+      expect(sinceAsked(), '$morning');
+    });
+
+    test('stays put when the newest page after too many changes '
+        'fails', () async {
+      serve((r) {
+        if (r.path != channelPosts) return null;
+        if (!r.raw.uri.queryParameters.containsKey('since')) {
+          return error(500, 'broken');
+        }
+        return ok(answer([for (var i = 1000; i >= 1; i--) msg('c$i', i)]));
+      });
+      await expectLater(actions.refreshChannel(channelId), throwsA(anything));
+      await expectLater(actions.refreshChannel(channelId), throwsA(anything));
+      expect(sinceAsked(), '$morning');
+    });
+  });
+
   test('a channel left and joined again starts over, without what was '
       'missed in between', () async {
     await storePage([msg('c2', 2), msg('c1', 1)]);

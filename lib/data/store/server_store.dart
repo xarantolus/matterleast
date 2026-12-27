@@ -964,7 +964,8 @@ class ServerStore {
     };
     await _writeRanges('channel', channelId, updated);
 
-    if (kind != PageKind.before) {
+    // Only these two know every change up to their newest one.
+    if (kind == PageKind.page || (kind == PageKind.since && !capped)) {
       await _advanceWatermark(channelId, [...posts, ...others]);
     }
     return PageOutcome(stored: posts.length + others.length, capped: capped);
