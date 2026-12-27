@@ -416,6 +416,32 @@ void main() {
         await h.close(tester);
       });
 
+      testWidgets('is shown when it was sent from here or arrived live, '
+          '$window', (tester) async {
+        await openAtBottom(tester);
+        // Such answers and events carry the sender's own id for the message.
+        await tester.runAsync(() async {
+          await session.store.applyLivePost(
+            api.Post.fromJson(post(201)..['pending_post_id'] = 'someone:1'),
+            fromSelf: false,
+            mentionsMe: false,
+          );
+          for (var i = 202; i <= 260; i++) {
+            await session.store.applyLivePost(
+              api.Post.fromJson(post(i)),
+              fromSelf: false,
+              mentionsMe: false,
+            );
+          }
+        });
+        await h.settle(tester);
+        expect(message(260), findsOneWidget);
+        expect(message(201), findsNothing);
+        await pick(tester, 201);
+        expect(message(201), findsOneWidget);
+        await h.close(tester);
+      });
+
       testWidgets('is shown when it has to be fetched, $window', (
         tester,
       ) async {
