@@ -1056,6 +1056,39 @@ class ServerStore {
     });
   });
 
+  /// Keeps the rows as placeholders. A first message takes its replies and
+  /// its thread along: the server deletes those without saying so.
+  Future<void> _markGone(List<PostRow> rows, DateTime at) async {
+    final gone = _emptied.copyWith(deleteAt: Value(at));
+    await (db.update(
+      db.posts,
+    )..where((p) => p.id.isIn([for (final r in rows) r.id]))).write(gone);
+    await _dropThreads([
+      for (final r in rows)
+        if (r.rootId.isEmpty) r.id,
+    ], at);
+  }
+
+  Future<void> _dropThreads(List<String> rootIds, DateTime at) async {
+    if (rootIds.isEmpty) return;
+    await (db.update(db.posts)
+          ..where((p) => p.rootId.isIn(rootIds) & p.deleteAt.isNull()))
+        .write(_emptied.copyWith(deleteAt: Value(at)));
+    await (db.delete(db.threads)..where((t) => t.rootId.isIn(rootIds))).go();
+    await (db.delete(
+      db.threadTeams,
+    )..where((t) => t.rootId.isIn(rootIds))).go();
+  }
+
+  static const _emptied = PostsCompanion(
+    message: Value(''),
+    propsJson: Value(null),
+    metadataJson: Value(null),
+    fileCount: Value(0),
+    reactionCount: Value(0),
+    replyCount: Value(0),
+  );
+
   Future<void> applyChannelStats(String channelId, int memberCount) =>
       (db.update(db.channels)..where((c) => c.id.equals(channelId))).write(
         ChannelsCompanion(memberCount: Value(memberCount)),
@@ -1268,19 +1301,13 @@ class ServerStore {
               reactionCompanion(r),
       ], mode: InsertMode.insertOrIgnore);
     });
-    final deleted = posts.where((p) => p.deleteAt != null).toList();
-    if (deleted.isNotEmpty) {
-      await (db.update(
-        db.posts,
-      )..where((p) => p.id.isIn(deleted.map((p) => p.id!).toList()))).write(
-        const PostsCompanion(
-          message: Value(''),
-          propsJson: Value(null),
-          metadataJson: Value(null),
-          fileCount: Value(0),
-          reactionCount: Value(0),
-        ),
-      );
+    for (final p in posts) {
+      if (p.deleteAt case final at?) {
+        await (db.update(db.posts)..where((row) => row.id.equals(p.id!))).write(
+          _emptied.copyWith(replyCount: const Value.absent()),
+        );
+        if (p.rootId?.isEmpty ?? true) await _dropThreads([p.id!], at);
+      }
     }
   }
 
@@ -1444,34 +1471,13 @@ class ServerStore {
   }
 
   /// Keeps the row as a placeholder until the channel is reopened.
-  Future<void> applyDelete(
-    String postId, {
-    required DateTime at,
-  }) => db.transaction(() async {
-    final row = await post(postId);
-    if (row == null || row.deleteAt != null) return;
-    await _replyGone(row);
-    final gone = PostsCompanion(
-      deleteAt: Value(at),
-      message: const Value(''),
-      propsJson: const Value(null),
-      metadataJson: const Value(null),
-      fileCount: const Value(0),
-      reactionCount: const Value(0),
-      replyCount: const Value(0),
-    );
-    await (db.update(db.posts)..where((p) => p.id.equals(postId))).write(gone);
-    if (row.rootId.isNotEmpty) return;
-    // The server deletes the replies with their root but sends no
-    // event for them.
-    await (db.update(
-      db.posts,
-    )..where((p) => p.rootId.equals(postId) & p.deleteAt.isNull())).write(gone);
-    await (db.delete(db.threads)..where((t) => t.rootId.equals(postId))).go();
-    await (db.delete(
-      db.threadTeams,
-    )..where((t) => t.rootId.equals(postId))).go();
-  });
+  Future<void> applyDelete(String postId, {required DateTime at}) =>
+      db.transaction(() async {
+        final row = await post(postId);
+        if (row == null || row.deleteAt != null) return;
+        await _replyGone(row);
+        await _markGone([row], at);
+      });
 
   /// The server sends no thread update when a reply goes, so its root
   /// and thread count one reply less here, as the official app does.

@@ -121,6 +121,33 @@ void main() {
   void serve(Reply? Function(SeenRequest r) handle) =>
       server.handle = (r) => handle(r) ?? emptyAnswer(r);
 
+  group('messages deleted while away', () {
+    test('a first message deleted while offline takes its replies and its '
+        'place under Threads with it', () async {
+      await storePage([msg('root', 1, replies: 1)]);
+      await storeThread(replies(2, 2));
+      await store().applyThreads(teamId, [
+        api.UserThread.fromJson({
+          'id': 'root',
+          'reply_count': 1,
+          'last_reply_at': ms(2),
+          'post': msg('root', 0),
+        }),
+      ]);
+      await store().applyChannelPage(
+        channelId: channelId,
+        page: list([msg('root', 0, deleted: 9)]),
+        kind: PageKind.since,
+      );
+      expect(await shown(rootId: 'root'), isEmpty);
+      final threads = await InboxViews(
+        session.db,
+        serverUrl: '${session.url}',
+      ).teamThreads(teamId).first;
+      expect(threads, isEmpty);
+    });
+  });
+
   group('the watermark', () {
     String? sinceAsked() => server.seen
         .where((r) => r.path == channelPosts)
