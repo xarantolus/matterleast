@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:matterleast/app/platform.dart';
 import 'package:matterleast/api/api_error.dart';
 import 'package:matterleast/domain/sign_in_problems.dart';
 import 'package:matterleast/screens/channel_info/channel_providers.dart';
@@ -135,6 +136,7 @@ class _MembersScreenState extends ConsumerState<MembersScreen> {
         child: ValueListenableBuilder<Set<String>>(
           valueListenable: _removed,
           builder: (context, removed, _) => PeopleList(
+            autoFocus: isDesktop,
             url: url,
             hidden: removed,
             loadPage: (page) async =>

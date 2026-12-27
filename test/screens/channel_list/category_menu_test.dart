@@ -129,6 +129,10 @@ void main() {
     await open(tester, section(CategoryKind.directMessages));
     await tapText(tester, 'Direct or group message');
     expect(find.byType(PeoplePickerScreen), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isTrue);
+    tester.testTextInput.enterText('zzz');
+    await h.settle(tester);
+    expect(find.text('Nobody matches "zzz"'), findsOneWidget);
     await h.close(tester);
   });
 

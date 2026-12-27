@@ -94,29 +94,54 @@ void main() {
     _ => emptyAnswer(r),
   };
 
-  testWidgets('forwarding posts the comment and the link to the channel '
-      'picked', (tester) async {
-    await openMenu(tester, _post('someone'), handle: flaggingOn);
-    await tester.tap(find.text('Forward'));
-    await h.settle(tester);
-    await tester.tap(find.text('Boats'));
-    await h.settle(tester);
-    await tester.enterText(find.byType(TextField), 'Look at this');
-    await tester.pump();
-    await tester.tap(find.byTooltip('Send'));
-    await h.settle(tester);
-    final created = h.server.seen.where(
-      (r) => r.method == 'POST' && r.path == '/api/v4/posts',
-    );
-    expect(created.length, 1);
-    expect(created.single.body['channel_id'], channelId);
-    expect(
-      created.single.body['message'],
-      'Look at this\n${h.url}/harbour/pl/old1',
-    );
-    expect(find.text('Forwarded to Boats'), findsOneWidget);
-    await h.close(tester);
-  });
+  testWidgets(
+    'forwarding posts the comment and the link to the channel '
+    'picked',
+    (tester) async {
+      await openMenu(
+        tester,
+        _post('someone'),
+        // Nobody and nothing more on the server than what is stored.
+        handle: (r) =>
+            r.path.endsWith('/channels/autocomplete') ||
+                r.path == '/api/v4/users/search' ||
+                r.path == '/api/v4/channels/group/search'
+            ? ok(const <Object?>[])
+            : flaggingOn(r),
+      );
+      await tester.tap(find.text('Forward'));
+      await h.settle(tester);
+      // Typed without touching a field: the search has the keyboard, then the
+      // comment.
+      expect(tester.testTextInput.isVisible, isTrue);
+      tester.testTextInput.enterText('zzz');
+      await h.settle(tester);
+      expect(find.text('Nothing matches "zzz".'), findsOneWidget);
+      tester.testTextInput.enterText('Boa');
+      await h.settle(tester);
+      await tester.tap(find.text('Boats'));
+      await h.settle(tester);
+      tester.testTextInput.enterText('Look at this');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Send'));
+      await h.settle(tester);
+      final created = h.server.seen.where(
+        (r) => r.method == 'POST' && r.path == '/api/v4/posts',
+      );
+      expect(created.length, 1);
+      expect(created.single.body['channel_id'], channelId);
+      expect(
+        created.single.body['message'],
+        'Look at this\n${h.url}/harbour/pl/old1',
+      );
+      expect(find.text('Forwarded to Boats'), findsOneWidget);
+      await h.close(tester);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.linux,
+    }),
+  );
 
   const reefId = 'ch000000000000000000000c09';
   Map<String, Object?> reef() => {

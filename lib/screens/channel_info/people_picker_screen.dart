@@ -97,6 +97,7 @@ class _PeoplePickerScreenState extends ConsumerState<PeoplePickerScreen> {
       bottom: false,
       child: PeopleList(
         url: widget.url,
+        autoFocus: true,
         loadPage: widget.loadPage,
         search: widget.search,
         onTap: _toggle,
