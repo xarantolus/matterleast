@@ -694,13 +694,17 @@ class ServerStore {
   /// to its oldest one: a thread of [before] (the [followedThreads] from
   /// before it was asked for) in that stretch and not in it was unfollowed
   /// or deleted elsewhere. The list never names a followed message without
-  /// replies, so one of those is not judged.
+  /// replies, so one of those is not judged. A page shorter than [requested]
+  /// that isn't all of them had threads that couldn't be read: it says
+  /// nothing.
   Future<void> unfollowAbsent(
     Map<String, DateTime?> before,
-    api.UserThreads page,
-  ) async {
+    api.UserThreads page, {
+    required int requested,
+  }) async {
     final total = page.total;
     final all = total != null && total <= page.threads.length;
+    if (!all && page.threads.length < requested) return;
     final times = [for (final t in page.threads) ?t.lastReplyAt]..sort();
     final oldest = times.firstOrNull;
     final present = {for (final t in page.threads) t.id};
@@ -1220,27 +1224,36 @@ class ServerStore {
     for (final p in page.posts?.values ?? const <api.Post>[]) {
       if (p.updateAt case final t? when t.isAfter(at)) at = t;
     }
-    await _markGone(gone, at);
+    await _markGone(gone, at, concluded: true);
   }
 
   /// Keeps the rows as placeholders. A first message takes its replies and
-  /// its thread along: the server deletes those without saying so.
-  Future<void> _markGone(List<PostRow> rows, DateTime at) async {
-    final gone = _emptied.copyWith(deleteAt: Value(at));
+  /// its thread along: the server deletes those without saying so. One only
+  /// [concluded] from an answer comes back if the server sends it again (see
+  /// [postIsCurrent]).
+  Future<void> _markGone(
+    List<PostRow> rows,
+    DateTime at, {
+    bool concluded = false,
+  }) async {
+    final gone = _emptied.copyWith(
+      deleteAt: Value(at),
+      updateAt: Value(concluded ? null : at),
+    );
     await (db.update(
       db.posts,
     )..where((p) => p.id.isIn([for (final r in rows) r.id]))).write(gone);
     await _dropThreads([
       for (final r in rows)
         if (r.rootId.isEmpty) r.id,
-    ], at);
+    ], gone);
   }
 
-  Future<void> _dropThreads(List<String> rootIds, DateTime at) async {
+  Future<void> _dropThreads(List<String> rootIds, PostsCompanion gone) async {
     if (rootIds.isEmpty) return;
-    await (db.update(db.posts)
-          ..where((p) => p.rootId.isIn(rootIds) & p.deleteAt.isNull()))
-        .write(_emptied.copyWith(deleteAt: Value(at)));
+    await (db.update(
+      db.posts,
+    )..where((p) => p.rootId.isIn(rootIds) & p.deleteAt.isNull())).write(gone);
     await (db.delete(db.threads)..where((t) => t.rootId.isIn(rootIds))).go();
     await (db.delete(
       db.threadTeams,
@@ -1473,7 +1486,9 @@ class ServerStore {
         await (db.update(db.posts)..where((row) => row.id.equals(p.id!))).write(
           _emptied.copyWith(replyCount: const Value.absent()),
         );
-        if (p.rootId?.isEmpty ?? true) await _dropThreads([p.id!], at);
+        if (p.rootId?.isEmpty ?? true) {
+          await _dropThreads([p.id!], _emptied.copyWith(deleteAt: Value(at)));
+        }
       }
     }
   }
@@ -1641,7 +1656,8 @@ class ServerStore {
   Future<void> applyDelete(String postId, {required DateTime at}) =>
       db.transaction(() async {
         final row = await post(postId);
-        if (row == null || row.deleteAt != null) return;
+        if (row == null) return;
+        if (row.deleteAt != null && row.updateAt != null) return;
         await _replyGone(row);
         await _markGone([row], at);
       });

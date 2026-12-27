@@ -157,7 +157,7 @@ class InboxSync {
       ),
     );
     await store.applyThreads(teamId, page.threads);
-    await store.unfollowAbsent(followed, page);
+    await store.unfollowAbsent(followed, page, requested: pageSize);
     await store.applyUsers([
       for (final t in page.threads)
         for (final u in t.participants)

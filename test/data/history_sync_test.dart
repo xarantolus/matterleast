@@ -8,6 +8,7 @@ import 'package:matterleast/app/providers.dart';
 import 'package:matterleast/data/actions/conversation_actions.dart';
 import 'package:matterleast/data/servers/server_session.dart';
 import 'package:matterleast/data/store/server_store.dart';
+import 'package:matterleast/data/sync/inbox_sync.dart';
 import 'package:matterleast/data/views/conversation_views.dart';
 import 'package:matterleast/data/views/inbox_views.dart';
 import 'package:matterleast/screens/channel/conversation_controller.dart';
@@ -158,6 +159,23 @@ void main() {
       );
       await actions.refreshThread('root');
       expect(await shown(rootId: 'root'), isEmpty);
+    });
+
+    test('a reply an answer left out by mistake comes back with the next '
+        'one', () async {
+      await storeThread(replies(1, 1));
+      await live(msg('r2', 2, root: 'root'));
+      var page = thread(replies(1, 1));
+      serve(
+        (r) => r.path.endsWith('/thread')
+            ? ok(answer(page, hasNext: false))
+            : null,
+      );
+      await actions.refreshThread('root');
+      expect(await shown(rootId: 'root'), ['r1']);
+      page = thread(replies(1, 2));
+      await actions.refreshThread('root');
+      expect(await shown(rootId: 'root'), ['r1', 'r2']);
     });
 
     test('a reply that arrives while the thread is fetched stays', () async {
@@ -451,14 +469,13 @@ void main() {
         t.rootId!,
     ]..sort();
 
-    void threads(List<Map<String, Object?>> page, {required int total}) =>
-        serve(
-          (r) =>
-              r.path.endsWith('/threads') &&
-                  r.raw.uri.queryParameters['unread'] != 'true'
-              ? ok({'threads': page, 'total': total})
-              : null,
-        );
+    void threads(List<Object?> page, {required int total}) => serve(
+      (r) =>
+          r.path.endsWith('/threads') &&
+              r.raw.uri.queryParameters['unread'] != 'true'
+          ? ok({'threads': page, 'total': total})
+          : null,
+    );
 
     test('one unfollowed elsewhere leaves the list', () async {
       await follow([followed('a', 10), followed('b', 20)]);
@@ -480,9 +497,25 @@ void main() {
         followed('gone', 30),
         followed('a', 20),
       ]);
-      threads([followed('b', 40), followed('a', 20)], total: 9);
+      final page = [
+        for (var i = 0; i < InboxSync.pageSize - 1; i++)
+          followed('b${10 + i}', 40 + i),
+        followed('a', 20),
+      ];
+      threads(page, total: 90);
       await session.connection.inbox.refreshTeamThreads(teamId);
-      expect(await listed(), ['a', 'b', 'old']);
+      expect(await listed(), [
+        'a',
+        for (final t in page.take(page.length - 1)) t['id'],
+        'old',
+      ]);
+    });
+
+    test('one whose entry in the list could not be read stays', () async {
+      await follow([followed('a', 10), followed('odd', 20), followed('b', 30)]);
+      threads([followed('b', 30), 'unreadable', followed('a', 10)], total: 3);
+      await session.connection.inbox.refreshTeamThreads(teamId);
+      expect(await listed(), ['a', 'b', 'odd']);
     });
 
     test('one without replies, which the list never names, stays', () async {
