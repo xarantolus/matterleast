@@ -103,6 +103,7 @@ class ConversationActions {
 
   Future<void> _newestPage(String channelId, bool crt) async {
     final group = await _attributes();
+    final newestStored = await _store.newestServerPostAt(channelId: channelId);
     final page = await _call(
       () => _client.posts.getPostsForChannel(
         propertyGroup: group,
@@ -116,6 +117,7 @@ class ConversationActions {
       channelId: channelId,
       page: page,
       kind: PageKind.page,
+      newestStored: newestStored,
       requested: pageSize,
     );
   }
@@ -233,6 +235,7 @@ class ConversationActions {
     () async {
       final crt = await _db.collapsedThreads();
       final group = await _attributes();
+      final newestStored = await _store.newestServerPostAt(rootId: rootId);
       final api.PostList page;
       try {
         page = await _call(
@@ -257,6 +260,7 @@ class ConversationActions {
         rootId: rootId,
         page: page,
         reachesStart: !(page.hasNext ?? false),
+        newestStored: newestStored,
       );
       await _missingUsers(rootId: rootId);
     },
@@ -286,6 +290,7 @@ class ConversationActions {
       rootId: rootId,
       page: page,
       kind: PageKind.before,
+      anchor: oldestAt,
       reachesStart: !(page.hasNext ?? false),
     );
     await _missingUsers(rootId: rootId);

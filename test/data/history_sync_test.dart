@@ -122,6 +122,110 @@ void main() {
       server.handle = (r) => handle(r) ?? emptyAnswer(r);
 
   group('messages deleted while away', () {
+    test('replies the thread no longer has leave it, the newest too, as '
+        'placeholders while it is open', () async {
+      await storeThread(replies(1, 4));
+      serve(
+        (r) => r.path.endsWith('/thread')
+            ? ok(
+                answer(
+                  thread([replies(3, 3).single, replies(1, 1).single]),
+                  hasNext: false,
+                ),
+              )
+            : null,
+      );
+      final before = await openedNow(rootId: 'root');
+      await actions.refreshThread('root');
+
+      expect(await shown(rootId: 'root', since: before), [
+        'r1',
+        '-r2',
+        'r3',
+        '-r4',
+      ]);
+      expect(await shown(rootId: 'root'), ['r1', 'r3']);
+      final root = await store().post('root');
+      expect(root?.replyCount, 2, reason: "the server's count, as it came");
+    });
+
+    test('all replies of a thread', () async {
+      await storeThread(replies(1, 2));
+      serve(
+        (r) => r.path.endsWith('/thread')
+            ? ok(answer(thread([]), hasNext: false))
+            : null,
+      );
+      await actions.refreshThread('root');
+      expect(await shown(rootId: 'root'), isEmpty);
+    });
+
+    test('a reply that arrives while the thread is fetched stays', () async {
+      await storeThread(replies(1, 2));
+      server.handle = (r) async {
+        if (!r.path.endsWith('/thread')) return emptyAnswer(r);
+        await live(msg('r3', 3, root: 'root'));
+        return ok(answer(thread(replies(1, 1)), hasNext: false));
+      };
+      await actions.refreshThread('root');
+      expect(await shown(rootId: 'root'), ['r1', 'r3']);
+    });
+
+    test('a page of older channel messages drops the one it leaves out, and '
+        'keeps unsent ones', () async {
+      await storePage([msg('c3', 3), msg('c2', 2), msg('c1', 1)], size: 3);
+      await storePage([msg('c6', 6), msg('c5', 5), msg('c4', 4)], size: 3);
+      await store().queuePost(
+        pendingPostId: 'unsent',
+        channelId: channelId,
+        rootId: '',
+        userId: meId,
+        message: 'unsent',
+        createAt: start.add(const Duration(milliseconds: 2500)),
+      );
+      serve(
+        (r) => r.path == channelPosts
+            ? ok(answer([msg('c3', 3), msg('c1', 1)]))
+            : null,
+      );
+      await actions.olderInChannel(
+        channelId,
+        oldestId: 'c4',
+        oldestAt: start.add(const Duration(seconds: 4)),
+      );
+      expect(await shown(), ['c1', 'unsent', 'c3', 'c4', 'c5', 'c6']);
+    });
+
+    test('a short page with more before it says nothing about older '
+        'messages', () async {
+      await storePage([msg('c2', 2), msg('c1', 1)]);
+      serve(
+        (r) => r.path == channelPosts
+            ? ok(answer([msg('c4', 4), msg('c2', 2)], older: 'c1'))
+            : null,
+      );
+      await store().applyChannelPage(
+        channelId: channelId,
+        page: api.PostList.fromJson(
+          answer([msg('c4', 4), msg('c2', 2)], older: 'c1'),
+        ),
+        kind: PageKind.page,
+        newestStored: start.add(const Duration(seconds: 2)),
+      );
+      expect(await shown(), contains('c1'));
+    });
+
+    test('an empty channel page removes nothing', () async {
+      await storePage([msg('c1', 1)]);
+      await store().applyChannelPage(
+        channelId: channelId,
+        page: list([]),
+        kind: PageKind.page,
+        newestStored: start.add(const Duration(seconds: 1)),
+      );
+      expect(await shown(), ['c1']);
+    });
+
     test('a first message deleted while offline takes its replies and its '
         'place under Threads with it', () async {
       await storePage([msg('root', 1, replies: 1)]);

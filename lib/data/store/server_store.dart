@@ -939,12 +939,14 @@ class ServerStore {
 
   /// Stores a page of channel posts and joins it to the cached history.
   /// [anchor] is the create time of the `before`/`after` anchor post;
-  /// [requested] the page size asked for.
+  /// [requested] the page size asked for; [newestStored] the
+  /// [newestServerPostAt] from before a newest page was asked for.
   Future<PageOutcome> applyChannelPage({
     required String channelId,
     required api.PostList page,
     required PageKind kind,
     DateTime? anchor,
+    DateTime? newestStored,
     int requested = 60,
   }) => db.transaction(() async {
     final posts = [
@@ -1006,6 +1008,16 @@ class ServerStore {
       }(),
     };
     await _writeRanges('channel', channelId, updated);
+    await _dropAbsentFromChannel(
+      channelId,
+      page,
+      kind: kind,
+      earliest: earliest,
+      latest: latest,
+      anchor: anchor,
+      newestStored: newestStored,
+      requested: requested,
+    );
 
     // Only these two know every change up to their newest one.
     if (kind == PageKind.page || (kind == PageKind.since && !capped)) {
@@ -1015,13 +1027,16 @@ class ServerStore {
   });
 
   /// Stores a thread (root plus replies) and records its loaded range: the
-  /// newest replies for [PageKind.page], older ones for [PageKind.before].
-  /// [reachesStart] says the oldest reply is among them.
+  /// newest replies for [PageKind.page], older ones than [anchor] for
+  /// [PageKind.before]. [reachesStart] says the oldest reply is among them;
+  /// [newestStored] is as in [applyChannelPage].
   Future<void> applyThreadPage({
     required String rootId,
     required api.PostList page,
     PageKind kind = PageKind.page,
     bool reachesStart = false,
+    DateTime? anchor,
+    DateTime? newestStored,
   }) => db.transaction(() async {
     final posts = [
       for (final p in (page.posts ?? const {}).values)
@@ -1054,7 +1069,154 @@ class ServerStore {
         reachesStart: reachesStart,
       ),
     });
+    await _dropAbsentFromThread(
+      rootId,
+      page,
+      kind: kind,
+      earliest: earliest,
+      anchor: anchor,
+      newestStored: newestStored,
+    );
   });
+
+  /// The create time of the newest message the server gave for a channel or
+  /// thread: what a newest page asked for now is sure to cover.
+  Future<DateTime?> newestServerPostAt({
+    String? channelId,
+    String? rootId,
+  }) async {
+    final newest = db.posts.createAt.max();
+    final query = db.selectOnly(db.posts)
+      ..addColumns([newest])
+      ..where(
+        db.posts.sendState.isNull() &
+            db.posts.type.equals(ephemeralType).not() &
+            (rootId != null
+                ? db.posts.rootId.equals(rootId)
+                : db.posts.channelId.equals(channelId!)),
+      );
+    final ms = await query.map((row) => row.read(newest)).getSingle();
+    return ms == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
+  }
+
+  Future<void> _dropAbsentFromChannel(
+    String channelId,
+    api.PostList page, {
+    required PageKind kind,
+    required DateTime? earliest,
+    required DateTime? latest,
+    required DateTime? anchor,
+    required DateTime? newestStored,
+    required int requested,
+  }) async {
+    // An answer without messages proves nothing about any stretch.
+    if (earliest == null || latest == null) return;
+    // A short page is only the last one if the server names nothing before
+    // it, and hides nothing for the licence.
+    final toStart =
+        page.order.length < requested &&
+        (page.prevPostId ?? '').isEmpty &&
+        page.firstInaccessiblePostTime == null;
+    // Both ends are left out: a post of the same millisecond may be on the
+    // neighbouring page.
+    final (DateTime? after, DateTime? before) = switch (kind) {
+      PageKind.page => (toStart ? null : earliest, newestStored?.add(_tick)),
+      PageKind.before => (toStart ? null : earliest, anchor),
+      PageKind.after => (anchor, latest),
+      PageKind.around => (earliest, latest),
+      PageKind.since => (null, null),
+    };
+    if (before == null) return;
+    // With collapsed threads a channel page lists first messages only.
+    final crt = await db.collapsedThreads();
+    await _dropAbsent(
+      page,
+      inConversation: (p) => p.channelId.equals(channelId),
+      judged: (p) => crt ? p.rootId.equals('') : const Constant(true),
+      after: after,
+      before: before,
+    );
+  }
+
+  Future<void> _dropAbsentFromThread(
+    String rootId,
+    api.PostList page, {
+    required PageKind kind,
+    required DateTime? earliest,
+    required DateTime? anchor,
+    required DateTime? newestStored,
+  }) async {
+    // Only an answer that holds the first message is this thread's.
+    if (!(page.posts?.containsKey(rootId) ?? false)) return;
+    final toStart =
+        page.hasNext == false && page.firstInaccessiblePostTime == null;
+    if (!toStart && earliest == null) return;
+    final before = kind == PageKind.before ? anchor : newestStored?.add(_tick);
+    if (before == null) return;
+    await _dropAbsent(
+      page,
+      inConversation: (p) => p.rootId.equals(rootId) | p.id.equals(rootId),
+      judged: (p) => p.rootId.equals(rootId),
+      after: toStart ? null : earliest,
+      before: before,
+    );
+    final replies = page.posts![rootId]!.replyCount;
+    if (replies != null) {
+      await (db.update(db.threads)..where((t) => t.rootId.equals(rootId)))
+          .write(ThreadsCompanion(replyCount: Value(replies)));
+    }
+  }
+
+  static const _tick = Duration(milliseconds: 1);
+
+  /// A contiguous page is the truth for the stretch it covers: a message
+  /// stored there that it leaves out was deleted while no event could say.
+  Future<void> _dropAbsent(
+    api.PostList page, {
+    required Expression<bool> Function($PostsTable p) inConversation,
+    required Expression<bool> Function($PostsTable p) judged,
+    required DateTime? after,
+    required DateTime before,
+  }) async {
+    final present = {...page.order, ...?page.posts?.keys};
+    final gone =
+        await (db.select(db.posts)..where(
+              (p) =>
+                  inConversation(p) &
+                  judged(p) &
+                  p.id.isNotIn(present) &
+                  p.sendState.isNull() &
+                  p.deleteAt.isNull() &
+                  p.type.isNotIn(const [ephemeralType, burnOnReadType]) &
+                  p.createAt.isSmallerThanValue(before.millisecondsSinceEpoch) &
+                  (after == null
+                      ? const Constant(true)
+                      : p.createAt.isBiggerThanValue(
+                          after.millisecondsSinceEpoch,
+                        )),
+            ))
+            .get();
+    if (gone.isEmpty) return;
+    // When it was deleted is unknown. Later than every deletion stored, so
+    // an open conversation keeps a placeholder for it.
+    final last = db.posts.deleteAt.max();
+    final lastDeleted =
+        await (db.selectOnly(db.posts)
+              ..addColumns([last])
+              ..where(inConversation(db.posts)))
+            .map((row) => row.read(last))
+            .getSingle();
+    var at = DateTime.fromMillisecondsSinceEpoch(
+      lastDeleted ?? 0,
+      isUtc: true,
+    ).add(_tick);
+    for (final p in page.posts?.values ?? const <api.Post>[]) {
+      if (p.updateAt case final t? when t.isAfter(at)) at = t;
+    }
+    await _markGone(gone, at);
+  }
 
   /// Keeps the rows as placeholders. A first message takes its replies and
   /// its thread along: the server deletes those without saying so.
