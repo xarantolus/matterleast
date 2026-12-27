@@ -169,7 +169,7 @@ class InAppNotifications {
       delay: delay,
       active: () => route(url, null) != NoticeRoute.none,
       applied: session.connection.applied,
-      caughtUp: session.connection.caughtUp,
+      caughtUp: session.connection.entered,
       check: ({required afterGap}) async {
         await check.run(refresh: false, fetch: afterGap);
       },

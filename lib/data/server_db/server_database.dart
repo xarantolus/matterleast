@@ -45,6 +45,10 @@ abstract final class SyncKeys {
   static String bookmarksSince(String channelId) =>
       'bookmarks_since:$channelId';
 
+  /// Reads the server hasn't confirmed, by channel and by thread root.
+  static const channelRead = 'read_report:channel:';
+  static const threadRead = 'read_report:thread:';
+
   /// The channel the user last opened in a team.
   static String lastChannel(String teamId) => 'last_channel:$teamId';
 

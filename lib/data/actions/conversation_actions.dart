@@ -4,6 +4,7 @@ import 'package:matterleast/api/generated/export.dart' as api;
 import 'package:matterleast/data/server_db/server_database.dart';
 import 'package:matterleast/data/servers/server_session.dart';
 import 'package:matterleast/data/store/server_store.dart';
+import 'package:matterleast/data/sync/read_reports.dart';
 import 'package:matterleast/data/sync/sync_runner.dart';
 import 'package:matterleast/domain/conversation_open.dart';
 import 'package:matterleast/domain/post_attributes.dart';
@@ -266,25 +267,17 @@ class ConversationActions {
     if (newest == null) return;
     // The server counts a mention at exactly the viewed time as unread.
     final now = newest.add(const Duration(milliseconds: 1));
-    await _store.applyThreadRead(
-      teamId: teamId,
-      threadId: rootId,
-      lastViewedAt: now,
-    );
+    await _store.markThreadReadHere(teamId, rootId, now);
     await session.runner.enqueue(
       SyncJob(
         key: 'thread-read:$rootId',
         priority: SyncPriority.p0,
         visible: false,
-        reportsState: true,
-        run: () => _call(
-          () => _client.threads.updateThreadReadForUser(
-            userId: 'me',
-            teamId: teamId,
-            threadId: rootId,
-            timestamp: '${now.millisecondsSinceEpoch}',
-          ),
-        ),
+        rerun: true,
+        run: () => ReadReports(
+          server: session.api,
+          store: _store,
+        ).readThread(teamId, rootId, now.millisecondsSinceEpoch),
       ),
     );
   }

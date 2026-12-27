@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:matterleast/api/api_error.dart';
 import 'package:matterleast/api/generated/export.dart' as api;
 import 'package:matterleast/api/server_api.dart';
 import 'package:matterleast/api/websocket/server_events.dart';
@@ -18,6 +19,10 @@ import 'package:matterleast/data/sync/sync_runner.dart';
 import 'package:matterleast/data/users/user_loader.dart';
 import 'package:matterleast/domain/burn_on_read.dart';
 import 'package:matterleast/domain/teams.dart';
+import 'package:matterleast/log.dart';
+
+/// What is left of an event once the queue moved on.
+typedef _Rest = ({Future<bool> done});
 
 /// Applies WebSocket events to the database, one at a time and in order.
 /// Events whose payload is not enough (a new channel, a team joined) fetch
@@ -35,6 +40,7 @@ class EventApplier {
     this.drafts,
     this.scheduled,
     this.onNotice,
+    this.onMissed,
     DateTime Function()? clock,
   }) : typing = typing ?? TypingTracker(),
        dialogs = dialogs ?? DialogInbox(),
@@ -53,6 +59,10 @@ class EventApplier {
 
   /// Shows the user a message from the server or a plugin.
   final void Function(String message)? onNotice;
+
+  /// An event or what it needed couldn't be stored, so only a refresh can
+  /// bring the server's state.
+  final void Function()? onMissed;
   final DateTime Function() _clock;
 
   /// While the UI is away every event is still applied, but follow-up
@@ -67,19 +77,50 @@ class EventApplier {
   ServerDatabase get _db => store.db;
   Future<void> _last = Future.value();
 
-  /// Queues [event] behind the ones before it; the future completes once it
-  /// is applied. Failures are logged by the caller's runner, never thrown.
-  Future<void> add(ServerEvent event) =>
-      _last = _last.then((_) => _apply(event)).catchError((Object _) {});
+  /// Queues [event] behind the ones before it; completes with true once it
+  /// is applied, with false when it couldn't be. What an event has to fetch
+  /// is fetched beside the queue, so it holds up no other event.
+  Future<bool> add(ServerEvent event) {
+    final step = _last.then((_) => _apply(event));
+    _last = step.then<void>(
+      (_) {},
+      onError: (Object e) {
+        Log.warn(
+          'events',
+          '${event.runtimeType} ${_idOf(event) ?? ''} not applied',
+          e.runtimeType,
+        );
+        onMissed?.call();
+      },
+    );
+    return step.then(
+      (rest) => rest?.done ?? Future.value(true),
+      onError: (Object _) => false,
+    );
+  }
 
-  Future<void> _apply(ServerEvent event) async {
+  String? _idOf(ServerEvent event) => switch (event) {
+    PostedEvent(:final post) ||
+    PostEditedEvent(:final post) ||
+    PostDeletedEvent(:final post) => post?.id,
+    ChannelChangedEvent(:final channel) => channel,
+    ThreadUpdatedEvent(:final thread) => thread?.id,
+    _ => null,
+  };
+
+  Future<_Rest?> _apply(ServerEvent event) async {
     final me = await _db.syncText(SyncKeys.currentUserId);
     switch (event) {
       case PostedEvent(:final post?, :final mentions):
-        if (post.channelId == null) return;
-        if (!await _knownChannel(post.channelId!)) {
-          await _refreshChannel(post.channelId!);
-          return;
+        final channelId = post.channelId;
+        if (channelId == null) return null;
+        if (!await _knownChannel(channelId)) {
+          return (
+            done: _fetchChannel(channelId).then(
+              (fetched) async =>
+                  fetched && await _knownChannel(channelId) && await add(event),
+            ),
+          );
         }
         if (post.userId case final userId?) {
           typing.stopped(post.channelId!, post.rootId ?? '', userId);
@@ -92,7 +133,15 @@ class EventApplier {
         if (post.userId case final author?) {
           _fetch(() => users.ensure([author]));
         }
-        await setConversationShown(server, store, post.channelId!, show: true);
+        return (
+          done: setConversationShown(server, store, channelId, show: true).then(
+            (_) => true,
+            onError: (Object e) {
+              Log.warn('events', 'Showing a conversation failed', e);
+              return true;
+            },
+          ),
+        );
       case EphemeralMessageEvent(:final post?)
           when post.channelId != null && await _knownChannel(post.channelId!):
         await store.applyEphemeralPost(post);
@@ -111,6 +160,7 @@ class EventApplier {
       case PostEditedEvent(:final post?):
         await store.applyEdit(post);
       case PostDeletedEvent(:final post?) when post.id != null:
+        await store.noteDeleted(post.id!);
         await store.applyDelete(
           post.id!,
           at: post.deleteAt ?? post.updateAt ?? _clock(),
@@ -134,18 +184,18 @@ class EventApplier {
         await store.applyChannelArchived(channelId, event.deleteAt);
       case ChannelChangedEvent(:final channel?, :final userId)
           when userId == null || userId.isEmpty || userId == me:
-        await _refreshChannel(channel);
+        return (done: _fetchChannel(channel));
       case ChannelChangedEvent(:final channel?)
           when await _knownChannel(channel):
         _fetch(() => entry.channelStats(channel));
       case ChannelChangedEvent():
-        return;
+        return null;
       case MarkedUnreadEvent(:final channelId)
           when await _knownChannel(channelId):
-        await _markedUnread(channelId);
+        return (done: _owedIfFailed(_markedUnread(channelId)));
       case ChannelSchemeEvent(:final channelId)
           when await _knownChannel(channelId):
-        await _refreshChannel(channelId);
+        return (done: _owedIfFailed(_refreshChannel(channelId)));
       case ChannelMemberUpdatedEvent(:final channelMember?)
           when channelMember.userId == me:
         await store.applyChannelMember(channelMember);
@@ -252,8 +302,9 @@ class EventApplier {
       case ProfileValuesEvent(:final userId, :final values):
         await store.applyProfileValues(userId, values);
       default:
-        return;
+        return null;
     }
+    return null;
   }
 
   Future<Duration> _typingExpiry() async =>
@@ -272,13 +323,33 @@ class EventApplier {
 
   void _later(Future<void> work) => unawaited(work.catchError((Object _) {}));
 
+  Future<bool> _owedIfFailed(Future<void> fetch) => fetch.then(
+    (_) => true,
+    onError: (Object e) {
+      if (mayPass(e)) onMissed?.call();
+      return false;
+    },
+  );
+
+  final _fetching = <String, Future<bool>>{};
+
+  /// [_refreshChannel], shared by the events that arrive about the channel
+  /// while it runs.
+  Future<bool> _fetchChannel(String channelId) =>
+      _fetching[channelId] ??= _owedIfFailed(_refreshChannel(channelId))
+          .whenComplete(() {
+            _fetching.remove(channelId);
+          });
+
   /// Fetches a channel and the user's membership, e.g. a new direct message
   /// or a channel the user was added to, and its team's categories.
   Future<void> _refreshChannel(String channelId) => runner.enqueue(
     SyncJob(
       key: 'channel:$channelId',
       priority: SyncPriority.p0,
+      rerun: true,
       run: () async {
+        final started = store.generation;
         final channel = server.call(
           () => server.client.channels.getChannel(channelId: channelId),
         );
@@ -292,6 +363,7 @@ class EventApplier {
         await store.applyChannels(
           channels: [await channel],
           members: [await member],
+          startedAt: started,
         );
         _later(entry.ensureRoles([(await member).roles ?? '']));
         await _partnerProfile(await channel);
@@ -312,7 +384,9 @@ class EventApplier {
     SyncJob(
       key: 'marked-unread:$channelId',
       priority: SyncPriority.p0,
+      rerun: true,
       run: () async {
+        final started = store.generation;
         final channel = server.call(
           () => server.client.channels.getChannel(channelId: channelId),
         );
@@ -324,7 +398,7 @@ class EventApplier {
         );
         await Future.wait<Object?>([channel, member]);
         await store.applyChannel(await channel);
-        await store.applyMarkedUnread(await member);
+        await store.applyMarkedUnread(await member, startedAt: started);
       },
     ),
   );

@@ -84,6 +84,9 @@ class FakeServer {
   var acceptSockets = false;
   final sockets = <WebSocket>[];
 
+  /// Told of every action a client sends on a socket.
+  void Function(Object? action)? onAction;
+
   /// Sends [frame] on every open WebSocket.
   void sendToSockets(Map<String, Object?> frame) {
     for (final socket in sockets) {
@@ -107,6 +110,7 @@ class FakeServer {
       sockets.add(socket);
       socket.listen((message) {
         final json = jsonDecode(message as String) as Map<String, Object?>;
+        onAction?.call(json['action']);
         if (json['action'] != 'ping') return;
         try {
           socket.add(

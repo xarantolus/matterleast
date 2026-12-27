@@ -161,13 +161,14 @@ ChannelsCompanion channelCompanion(api.Channel c) => ChannelsCompanion(
   bannerInfo: Value(c.bannerInfo),
 );
 
-/// [incoming] with the last-post times and message counts raised to what is
-/// stored: the server's never go down, so an older answer must not lower
-/// what a newer event already set.
+/// [incoming] with the last-post times raised to what is stored, since any
+/// stored post moves them; with [counts], for an answer that may be older
+/// than the row, the message counts too.
 ChannelsCompanion channelKeepingNewer(
   ChannelsCompanion incoming,
-  ChannelRow? stored,
-) {
+  ChannelRow? stored, {
+  bool counts = true,
+}) {
   if (stored == null) return incoming;
   Value<DateTime?> later(Value<DateTime?> value, DateTime? was) =>
       value.present &&
@@ -180,11 +181,12 @@ ChannelsCompanion channelKeepingNewer(
   return incoming.copyWith(
     lastPostAt: later(incoming.lastPostAt, stored.lastPostAt),
     lastRootPostAt: later(incoming.lastRootPostAt, stored.lastRootPostAt),
-    totalMsgCount: more(incoming.totalMsgCount, stored.totalMsgCount),
-    totalMsgCountRoot: more(
-      incoming.totalMsgCountRoot,
-      stored.totalMsgCountRoot,
-    ),
+    totalMsgCount: counts
+        ? more(incoming.totalMsgCount, stored.totalMsgCount)
+        : incoming.totalMsgCount,
+    totalMsgCountRoot: counts
+        ? more(incoming.totalMsgCountRoot, stored.totalMsgCountRoot)
+        : incoming.totalMsgCountRoot,
   );
 }
 

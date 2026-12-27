@@ -7,6 +7,7 @@ import 'package:matterleast/api/server_api.dart';
 import 'package:matterleast/data/server_db/server_database.dart';
 import 'package:matterleast/data/servers/server_session.dart';
 import 'package:matterleast/data/store/server_store.dart';
+import 'package:matterleast/data/sync/read_reports.dart';
 import 'package:matterleast/data/sync/sync_runner.dart';
 import 'package:matterleast/data/views/switch_views.dart';
 import 'package:matterleast/data/wait_limited.dart';
@@ -50,7 +51,7 @@ class ChannelActions {
   /// Marks the channel read here at once and tells the server, which also
   /// clears it on the user's other devices.
   Future<void> view(String channelId) async {
-    await session.store.markViewed(channelId);
+    await session.store.markReadHere(channelId);
     unawaited(
       _tellViewed(channelId).catchError((Object e) {
         Log.warn('channels', 'Marking a channel read failed', e);
@@ -59,9 +60,9 @@ class ChannelActions {
   }
 
   /// As [view], but completes once the server was told, e.g. from a
-  /// notification's Mark as read with no app around to retry.
+  /// notification's Mark as read with no app around to wait for.
   Future<void> markRead(String channelId) async {
-    await session.store.markViewed(channelId);
+    await session.store.markReadHere(channelId);
     await _tellViewed(channelId);
   }
 
@@ -69,27 +70,11 @@ class ChannelActions {
     SyncJob(
       key: 'view:$channelId',
       priority: SyncPriority.p0,
-      reportsState: true,
-      run: () async {
-        final answer = await session.api.call(
-          () => _client.channels.viewChannel(
-            userId: 'me',
-            // Without the flag the server treats the client as not
-            // knowing threads and marks the channel's threads read.
-            body: api.ApiV4ChannelsMembersUserIdViewRequestBody(
-              channelId: channelId,
-              collapsedThreadsSupported: true,
-            ),
-          ),
-        );
-        // The server's own time of the visit, which orders recent channels.
-        if (answer.lastViewedAtTimes?[channelId] case final int ms) {
-          await session.store.raiseLastViewed(
-            channelId,
-            DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true),
-          );
-        }
-      },
+      rerun: true,
+      run: () => ReadReports(
+        server: session.api,
+        store: session.store,
+      ).viewChannel(channelId),
     ),
   );
 
