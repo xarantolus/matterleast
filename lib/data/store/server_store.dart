@@ -676,6 +676,49 @@ class ServerStore {
     });
   });
 
+  /// The threads listed as followed under [teamId], direct messages' ones
+  /// included, each with its newest reply.
+  Future<Map<String, DateTime?>> followedThreads(String teamId) async {
+    final listed = db.selectOnly(db.threadTeams)
+      ..addColumns([db.threadTeams.rootId])
+      ..where(db.threadTeams.teamId.isIn([teamId, '']));
+    final rows =
+        await (db.select(db.threads)..where(
+              (t) => t.isFollowing.equals(true) & t.rootId.isInQuery(listed),
+            ))
+            .get();
+    return {for (final t in rows) t.rootId: t.lastReplyAt};
+  }
+
+  /// [page], the newest followed threads by last reply, is the truth down
+  /// to its oldest one: a thread of [before] (the [followedThreads] from
+  /// before it was asked for) in that stretch and not in it was unfollowed
+  /// or deleted elsewhere.
+  Future<void> unfollowAbsent(
+    Map<String, DateTime?> before,
+    api.UserThreads page,
+  ) async {
+    final total = page.total;
+    final all = total != null && total <= page.threads.length;
+    final times = [for (final t in page.threads) ?t.lastReplyAt]..sort();
+    final oldest = times.firstOrNull;
+    final present = {for (final t in page.threads) t.id};
+    final gone = [
+      for (final MapEntry(key: id, value: at) in before.entries)
+        if (!present.contains(id) &&
+            (all || (oldest != null && at != null && at.isAfter(oldest))))
+          id,
+    ];
+    if (gone.isEmpty) return;
+    await (db.update(db.threads)..where((t) => t.rootId.isIn(gone))).write(
+      const ThreadsCompanion(
+        isFollowing: Value(false),
+        unreadReplies: Value(0),
+        unreadMentions: Value(0),
+      ),
+    );
+  }
+
   /// Every thread of [teamId] counts as read up to its newest reply.
   Future<void> applyAllThreadsRead(String teamId) async {
     final teamThreads = db.selectOnly(db.threadTeams)

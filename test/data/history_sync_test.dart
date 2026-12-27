@@ -247,4 +247,77 @@ void main() {
       reason: 'the message sent in between never showed',
     );
   });
+
+  group('followed threads', () {
+    Map<String, Object?> followed(String id, int lastReply) => {
+      'id': id,
+      'reply_count': 1,
+      'last_reply_at': ms(lastReply),
+      'post': msg(id, 0),
+    };
+
+    Future<void> follow(List<Map<String, Object?>> threads) =>
+        store().applyThreads(teamId, [
+          for (final t in threads) api.UserThread.fromJson(t),
+        ]);
+
+    Future<List<String>> listed() async => [
+      for (final t in await InboxViews(
+        session.db,
+        serverUrl: '${session.url}',
+      ).teamThreads(teamId).first)
+        t.rootId!,
+    ]..sort();
+
+    void threads(List<Map<String, Object?>> page, {required int total}) =>
+        serve(
+          (r) =>
+              r.path.endsWith('/threads') &&
+                  r.raw.uri.queryParameters['unread'] != 'true'
+              ? ok({'threads': page, 'total': total})
+              : null,
+        );
+
+    test('one unfollowed elsewhere leaves the list', () async {
+      await follow([followed('a', 10), followed('b', 20)]);
+      threads([followed('a', 10)], total: 1);
+      await session.connection.inbox.refreshTeamThreads(teamId);
+      expect(await listed(), ['a']);
+    });
+
+    test('the last one too', () async {
+      await follow([followed('a', 10)]);
+      threads([], total: 0);
+      await session.connection.inbox.refreshTeamThreads(teamId);
+      expect(await listed(), isEmpty);
+    });
+
+    test('older ones beyond the first page stay', () async {
+      await follow([
+        followed('old', 5),
+        followed('gone', 30),
+        followed('a', 20),
+      ]);
+      threads([followed('b', 40), followed('a', 20)], total: 9);
+      await session.connection.inbox.refreshTeamThreads(teamId);
+      expect(await listed(), ['a', 'b', 'old']);
+    });
+
+    test('one followed while the list is fetched stays', () async {
+      await follow([followed('a', 10)]);
+      server.handle = (r) async {
+        if (!r.path.endsWith('/threads') ||
+            r.raw.uri.queryParameters['unread'] == 'true') {
+          return emptyAnswer(r);
+        }
+        await follow([followed('new', 5)]);
+        return ok({
+          'threads': [followed('a', 10)],
+          'total': 1,
+        });
+      };
+      await session.connection.inbox.refreshTeamThreads(teamId);
+      expect(await listed(), ['a', 'new']);
+    });
+  });
 }
