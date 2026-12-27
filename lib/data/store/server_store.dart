@@ -198,16 +198,10 @@ class ServerStore {
     final mine = await (db.select(
       db.myChannels,
     )..where((m) => m.channelId.equals(channelId))).getSingleOrNull();
-    final newest = db.posts.createAt.max();
-    final upTo =
-        await (db.selectOnly(db.posts)
-              ..addColumns([newest])
-              ..where(
-                db.posts.channelId.equals(channelId) &
-                    db.posts.sendState.isNull(),
-              ))
-            .map((row) => row.read(newest))
-            .getSingle();
+    // The end of the loaded history: a channel that showed nothing has
+    // nothing to report as read.
+    final shown = await rangesFor('channel', channelId);
+    final upTo = shown.lastOrNull?.latest.millisecondsSinceEpoch;
     await markViewed(channelId);
     if (mine == null || upTo == null) return;
     final key = '${SyncKeys.channelRead}$channelId';

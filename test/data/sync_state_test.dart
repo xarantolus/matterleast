@@ -436,6 +436,13 @@ void main() {
       expect(await badge(), (unread: false, mentions: 0));
     });
 
+    test('is not reported for a channel that had nothing to show', () async {
+      await session.db.delete(session.db.postRanges).go();
+      await readOffline();
+      expect(requests(view), 1);
+      expect((await badge()).unread, isTrue);
+    });
+
     test('is dropped when the server has something newer', () async {
       await readOffline(
         channel: channelJson(total: 3, lastPost: 30),
