@@ -117,6 +117,13 @@ class _ConversationViewState extends ConsumerState<ConversationView> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Off under a page that hides this one, not under a menu or a sheet.
+    _controller.cover(covered: !TickerMode.valuesOf(context).enabled);
+  }
+
+  @override
   void dispose() {
     _places.detach(_key, _list);
     _controller.leave(_list.position);

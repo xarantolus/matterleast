@@ -89,6 +89,14 @@ class Conversation extends _$Conversation {
   var _pendingRead = true;
   var _markedOnce = false;
 
+  var _covered = false;
+
+  /// While a page covers the conversation, nobody sees what arrives.
+  void cover({required bool covered}) {
+    _covered = covered;
+    _maybeMarkRead();
+  }
+
   void _focusChanged() {
     if (_session == null || !appInFront()) return;
     if (_unseen) {
@@ -103,7 +111,7 @@ class Conversation extends _$Conversation {
   void _maybeMarkRead() {
     if (!shouldMarkRead(
       atNewest: (_pinned ?? false) && !(state.window?.newerApart ?? false),
-      inFront: appInFront(),
+      inFront: appInFront() && !_covered,
       pending: _pendingRead,
       ready: _session != null && !state.refreshing,
     )) {

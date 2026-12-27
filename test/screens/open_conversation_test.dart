@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +7,8 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matterleast/api/generated/export.dart' as api;
+import 'package:matterleast/api/websocket/dialog.dart';
+import 'package:matterleast/api/websocket/server_events.dart';
 import 'package:matterleast/app/keyboard_shortcuts.dart';
 import 'package:matterleast/app/live_providers.dart';
 import 'package:matterleast/app/providers.dart';
@@ -21,11 +24,14 @@ import 'package:matterleast/domain/quick_switch.dart';
 import 'package:matterleast/domain/rail.dart';
 import 'package:matterleast/domain/server_features.dart';
 import 'package:matterleast/domain/user_profile.dart';
+import 'package:matterleast/notifications/in_app_notifications.dart';
 import 'package:matterleast/notifications/notification_launch.dart';
 import 'package:matterleast/notifications/notifier.dart';
+import 'package:matterleast/notifications/notify_rules.dart';
 import 'package:matterleast/screens/channel/channel_screen.dart';
 import 'package:matterleast/screens/channel/composer.dart';
 import 'package:matterleast/screens/channel/conversation_view.dart';
+import 'package:matterleast/screens/channel/dialog_screen.dart';
 import 'package:matterleast/screens/channel/link_opener.dart';
 import 'package:matterleast/screens/home/home_providers.dart';
 import 'package:matterleast/screens/open_channel.dart';
@@ -441,6 +447,126 @@ void main() {
       expect(message(150), findsOneWidget);
       await h.close(tester);
     });
+  });
+
+  group('a conversation under a page', () {
+    const view = '/api/v4/channels/members/me/view';
+
+    Future<void> openIn(WidgetTester tester, {required bool wide}) async {
+      tester.view.physicalSize = wide
+          ? const Size(1400, 900)
+          : const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      // What a fetch stored counts as history for three intervals.
+      await start(
+        tester,
+        panes: wide,
+        watchInterval: const Duration(milliseconds: 5),
+      );
+      await seedMessage(tester, channelId, 'boats message');
+      await open(tester);
+    }
+
+    Future<void> cover(WidgetTester tester) async {
+      unawaited(
+        openPage(navigator(tester), const Scaffold(body: Text('Settings'))),
+      );
+      await h.settle(tester);
+    }
+
+    Future<void> uncover(WidgetTester tester) async {
+      (container.read(paneRoutesProvider).navigator ?? navigator(tester)).pop();
+      await h.settle(tester);
+    }
+
+    int reads() => server.paths.where((p) => p == view).length;
+
+    Future<void> someonePosts(WidgetTester tester) async {
+      await tester.runAsync(
+        () => session.connection.events.add(
+          decodeEvent(
+            SocketFrame.fromJson({
+              'event': 'posted',
+              'data': {
+                'post': jsonEncode({
+                  'id': 'live1',
+                  'channel_id': channelId,
+                  'user_id': 'someone',
+                  'create_at': DateTime.utc(
+                    2026,
+                    10,
+                    25,
+                    10,
+                  ).millisecondsSinceEpoch,
+                  'message': 'ahoy',
+                }),
+              },
+              'broadcast': {'channel_id': channelId},
+              'seq': 1,
+            }),
+          ),
+        ),
+      );
+      await h.settle(tester);
+    }
+
+    for (final wide in [false, true]) {
+      final window = wide ? 'wide' : 'narrow';
+
+      testWidgets('keeps what arrives unread until it shows again, $window', (
+        tester,
+      ) async {
+        await openIn(tester, wide: wide);
+        await cover(tester);
+        final before = reads();
+        await someonePosts(tester);
+        expect(reads(), before);
+        await uncover(tester);
+        expect(find.text('ahoy'), findsOneWidget);
+        expect(reads(), before + 1);
+        await h.close(tester);
+      });
+
+      testWidgets('is notified about like any other, $window', (tester) async {
+        await openIn(tester, wide: wide);
+        NoticeRoute route() => container.read(noticeRouterProvider)(
+          h.url,
+          const ConversationKey(channelId),
+        );
+        expect(route(), NoticeRoute.none);
+        await cover(tester);
+        expect(route(), NoticeRoute.banner);
+        await uncover(tester);
+        expect(route(), NoticeRoute.none);
+        await h.close(tester);
+      });
+    }
+
+    for (final wide in [false, true]) {
+      testWidgets('opens one dialog for a command, with a thread '
+          '${wide ? 'beside' : 'over'} the channel', (tester) async {
+        await openIn(tester, wide: wide);
+        await open(tester, rootId: 'seed-$channelId');
+        session.connection.dialogs
+          ..expect('t1')
+          ..offer(
+            OpenDialog.fromJson({
+              'trigger_id': 't1',
+              'url': 'https://integration.invalid/submit',
+              'dialog': {'callback_id': 'cb', 'title': 'Form'},
+            }),
+          );
+        await h.settle(tester);
+        expect(find.byType(DialogScreen, skipOffstage: false), findsOneWidget);
+        navigator(tester).pop();
+        await h.settle(tester);
+        if (!wide) await back(tester);
+        expect(find.byType(DialogScreen, skipOffstage: false), findsNothing);
+        await h.close(tester);
+      });
+    }
   });
 
   group('Esc on a wide window', () {

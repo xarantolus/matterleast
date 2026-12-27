@@ -48,7 +48,7 @@ final class NoticeRouterProvider
   }
 }
 
-String _$noticeRouterHash() => r'e1232a1026e9ba5b08130cb845688cd97402eff7';
+String _$noticeRouterHash() => r'6009595b284fa30cafc6d6bd673b113cded4c697';
 
 @ProviderFor(inAppNotifications)
 final inAppNotificationsProvider = InAppNotificationsProvider._();
