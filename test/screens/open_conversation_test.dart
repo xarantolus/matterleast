@@ -9,12 +9,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matterleast/api/generated/export.dart' as api;
 import 'package:matterleast/api/websocket/dialog.dart';
 import 'package:matterleast/api/websocket/server_events.dart';
+import 'package:matterleast/app/composer_providers.dart';
 import 'package:matterleast/app/keyboard_shortcuts.dart';
 import 'package:matterleast/app/live_providers.dart';
 import 'package:matterleast/app/providers.dart';
 import 'package:matterleast/app/restore_conversation.dart';
 import 'package:matterleast/data/app_db/app_database.dart';
 import 'package:matterleast/data/app_db/settings.dart';
+import 'package:matterleast/data/outbox/outbox_sender.dart';
 import 'package:matterleast/data/server_db/server_database.dart';
 import 'package:matterleast/data/servers/server_session.dart';
 import 'package:matterleast/data/store/server_store.dart' show PageKind;
@@ -564,6 +566,38 @@ void main() {
         await h.settle(tester);
         if (!wide) await back(tester);
         expect(find.byType(DialogScreen, skipOffstage: false), findsNothing);
+        await h.close(tester);
+      });
+
+      testWidgets('tells once of a refused message, with a thread '
+          '${wide ? 'beside' : 'over'} the channel', (tester) async {
+        final refused = StreamController<PostRejected>.broadcast();
+        addTearDown(refused.close);
+        tester.view.physicalSize = wide
+            ? const Size(1400, 900)
+            : const Size(400, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await start(
+          tester,
+          panes: wide,
+          more: (url) => [
+            rejectedPostsProvider(url).overrideWith((ref) => refused.stream),
+          ],
+        );
+        await seedMessage(tester, channelId, 'boats message');
+        await open(tester);
+        await open(tester, rootId: 'seed-$channelId');
+        refused.add(
+          const PostRejected(pendingPostId: 'p1', channelId: channelId),
+        );
+        await h.settle(tester);
+        final told = find.textContaining("didn't accept");
+        expect(told, findsOneWidget);
+        await tester.pump(const Duration(seconds: 5));
+        await h.settle(tester);
+        await tester.pump(const Duration(seconds: 1));
+        expect(told, findsNothing);
         await h.close(tester);
       });
     }
