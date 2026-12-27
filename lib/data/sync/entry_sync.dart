@@ -7,6 +7,7 @@ import 'package:matterleast/api/server_api.dart';
 import 'package:matterleast/data/server_db/server_database.dart';
 import 'package:matterleast/data/store/server_store.dart';
 import 'package:matterleast/data/sync/draft_sync.dart';
+import 'package:matterleast/data/sync/read_reports.dart';
 import 'package:matterleast/data/sync/scheduled_sync.dart';
 import 'package:matterleast/data/sync/sync_runner.dart';
 import 'package:matterleast/data/users/user_loader.dart';
@@ -46,16 +47,27 @@ class EntrySync {
   /// Resolves when the entry data and the current team are stored; the
   /// deferred work keeps running behind it. With [light], as after a short
   /// reconnect, other teams are fetched only when their unread counts
-  /// changed.
-  Future<void> run({bool quiet = false, bool light = false}) => runner.enqueue(
+  /// changed. With [rerun], as after lost events, a run that already started
+  /// is not enough.
+  Future<void> run({
+    bool quiet = false,
+    bool light = false,
+    bool rerun = false,
+  }) => runner.enqueue(
     SyncJob(
       key: 'entry',
       priority: SyncPriority.p0,
       timeout: const Duration(seconds: 60),
       quiet: quiet,
-      run: () => _entry(light: light),
+      rerun: rerun,
+      run: () => _entry(light: light, rerun: rerun),
     ),
   );
+
+  /// The unread counts and threads the last [run] left loading behind it;
+  /// fails when they didn't all arrive.
+  Future<void> get behind => _behind;
+  var _behind = Future<void>.value();
 
   /// Channels, memberships and categories of [teamId], e.g. when the user
   /// switches to it.
@@ -125,7 +137,9 @@ class EntrySync {
     ),
   );
 
-  Future<void> _entry({required bool light}) async {
+  Future<void> _entry({required bool light, required bool rerun}) async {
+    // First, so the answers below already have what was read.
+    await ReadReports(server: server, store: store).flush();
     final started = _clock();
     final config = server.clientConfig();
     final license = server.clientLicense();
@@ -170,7 +184,12 @@ class EntrySync {
       await _team(teamId);
     }
     await _db.setSyncInt(SyncKeys.lastFullSync, started.millisecondsSinceEpoch);
-    _deferred(teamId, (await me).roles ?? '', light: light);
+    _behind = _deferred(
+      teamId,
+      (await me).roles ?? '',
+      light: light,
+      rerun: rerun,
+    )..ignore();
   }
 
   Future<List<TeamName>> _joinedTeams() async {
@@ -219,27 +238,35 @@ class EntrySync {
     );
   }
 
-  void _deferred(String? currentTeam, String myRoles, {required bool light}) {
-    void later(String key, SyncPriority priority, Future<void> Function() run) {
-      unawaited(
-        runner
-            .enqueue(SyncJob(key: key, priority: priority, run: run))
-            .catchError((Object _) {}),
-      );
-    }
+  Future<void> _deferred(
+    String? currentTeam,
+    String myRoles, {
+    required bool light,
+    required bool rerun,
+  }) {
+    Future<void> later(
+      String key,
+      SyncPriority priority,
+      Future<void> Function() run,
+    ) => runner.enqueue(
+      SyncJob(key: key, priority: priority, rerun: rerun, run: run),
+    )..ignore();
 
     later('profiles', SyncPriority.p1, _directProfiles);
-    later(
-      'team_unreads',
-      SyncPriority.p1,
-      () => _unreadTeams(skip: currentTeam, all: !light),
-    );
-    if (currentTeam != null) {
+    final state = [
       later(
-        'threads:$currentTeam',
+        'team_unreads',
         SyncPriority.p1,
-        () => _threads(currentTeam),
-      );
+        () => _unreadTeams(skip: currentTeam, all: !light),
+      ),
+      if (currentTeam != null)
+        later(
+          'threads:$currentTeam',
+          SyncPriority.p1,
+          () => _threads(currentTeam),
+        ),
+    ];
+    if (currentTeam != null) {
       if (drafts case final drafts?) {
         later(
           'drafts:$currentTeam',
@@ -257,7 +284,8 @@ class EntrySync {
     }
     later('burned', SyncPriority.p3, () => store.removeBurnedPosts(_clock()));
     later('roles', SyncPriority.p3, () => _roles(myRoles));
-    unawaited(refreshPlugins().catchError((Object _) {}));
+    refreshPlugins().ignore();
+    return Future.wait(state);
   }
 
   Future<void> _plugins() async {
@@ -284,7 +312,11 @@ class EntrySync {
     SyncJob(
       key: 'team_unreads',
       priority: SyncPriority.p1,
-      run: () => _unreadTeams(also: also),
+      rerun: true,
+      run: () async {
+        await ReadReports(server: server, store: store).flush();
+        await _unreadTeams(also: also);
+      },
     ),
   );
 
@@ -349,15 +381,21 @@ class EntrySync {
 
   Future<void> _threads(String teamId) async {
     if (!await _db.collapsedThreads()) return;
+    final started = store.generation;
     final threads = await server.call(
       () => _client.threads.getUserThreads(
         userId: 'me',
         teamId: teamId,
         unread: true,
-        perPage: 200,
+        perPage: unreadThreadsPage,
       ),
     );
-    await store.applyThreads(teamId, threads.threads, allUnread: true);
+    await store.applyThreads(
+      teamId,
+      threads.threads,
+      allUnread: true,
+      startedAt: started,
+    );
   }
 
   /// Every role the user holds, fetched again: permissions may have
