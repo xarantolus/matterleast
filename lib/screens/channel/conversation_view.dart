@@ -83,7 +83,7 @@ class _ConversationViewState extends ConsumerState<ConversationView> {
   late final ConversationKey _key;
   final _view = ValueNotifier<AnchoredListView?>(null);
   final _lineSeen = ValueNotifier(false);
-  ({int generation, AnchoredPosition? anchor})? _opened;
+  ({int generation, AnchoredPosition? anchor, bool centred})? _opened;
   Object? _highlighted;
 
   /// The message being edited in the composer.
@@ -141,10 +141,13 @@ class _ConversationViewState extends ConsumerState<ConversationView> {
   }
 
   /// Where a list for this generation opens, decided once.
-  AnchoredPosition? _openAt(ConversationState state, double height) {
+  ({AnchoredPosition? anchor, bool centred}) _openAt(
+    ConversationState state,
+    double height,
+  ) {
     final opened = _opened;
     if (opened != null && opened.generation == state.generation) {
-      return opened.anchor;
+      return (anchor: opened.anchor, centred: opened.centred);
     }
     final handed = _places.take(_key);
     final at =
@@ -166,12 +169,10 @@ class _ConversationViewState extends ConsumerState<ConversationView> {
       ),
       OpenCentred(:final key) => (key: key, offset: height / 2),
     };
-    if (at case OpenCentred(:final key)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _list.centre(key));
-      _highlight(key);
-    }
-    _opened = (generation: state.generation, anchor: anchor);
-    return anchor;
+    if (at case OpenCentred(:final key)) _highlight(key);
+    final centred = at is OpenCentred;
+    _opened = (generation: state.generation, anchor: anchor, centred: centred);
+    return (anchor: anchor, centred: centred);
   }
 
   bool _justArrived(DateTime? at, DateTime now) =>
@@ -345,42 +346,46 @@ class _ConversationViewState extends ConsumerState<ConversationView> {
     return built;
   }
 
-  Widget _ready(ConversationState state, double height) => Stack(
-    children: [
-      ShowMoreMemory(
-        expanded: _expanded,
-        child: MessageEnvironment(
-          url: widget.url,
-          teamId: state.window?.teamId ?? '',
-          channelId: _controller.channelId,
-          // The hover toolbar floats over the rows, clipped to the list.
-          child: Overlay.wrap(
-            child: AnchoredList<ListRow>(
-              key: ValueKey(state.generation),
-              rows: state.rows,
-              keyOf: _keyOf,
-              controller: _list,
-              initialAnchor: _openAt(state, height),
-              onViewChanged: _onView,
-              olderEdge: _OlderEdge(
-                state: state,
-                host: hostOf(widget.url),
-                startText: widget.startText,
-                onRetry: _controller.retryOlder,
+  Widget _ready(ConversationState state, double height) {
+    final open = _openAt(state, height);
+    return Stack(
+      children: [
+        ShowMoreMemory(
+          expanded: _expanded,
+          child: MessageEnvironment(
+            url: widget.url,
+            teamId: state.window?.teamId ?? '',
+            channelId: _controller.channelId,
+            // The hover toolbar floats over the rows, clipped to the list.
+            child: Overlay.wrap(
+              child: AnchoredList<ListRow>(
+                key: ValueKey(state.generation),
+                rows: state.rows,
+                keyOf: _keyOf,
+                controller: _list,
+                initialAnchor: open.anchor,
+                centreInitial: open.centred,
+                onViewChanged: _onView,
+                olderEdge: _OlderEdge(
+                  state: state,
+                  host: hostOf(widget.url),
+                  startText: widget.startText,
+                  onRetry: _controller.retryOlder,
+                ),
+                itemBuilder: _row,
               ),
-              itemBuilder: _row,
             ),
           ),
         ),
-      ),
-      Positioned.fill(
-        child: ListenableBuilder(
-          listenable: Listenable.merge([_view, _lineSeen]),
-          builder: (context, _) => _pills(state, height),
+        Positioned.fill(
+          child: ListenableBuilder(
+            listenable: Listenable.merge([_view, _lineSeen]),
+            builder: (context, _) => _pills(state, height),
+          ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 
   /// The "N new" chip above and the way back down below, which follow the
   /// reader without rebuilding the list.

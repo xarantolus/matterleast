@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matterleast/app/desktop/autoscroll.dart';
+import 'package:matterleast/app/desktop/desktop_shell.dart';
 
 import '../support/pump_app.dart';
 
@@ -105,6 +106,39 @@ void main() {
       final stopped = scroll.offset;
       await tester.pump(const Duration(milliseconds: 200));
       expect(scroll.offset, stopped);
+      expect(find.byKey(anchor), findsNothing);
+    });
+
+    testWidgets('after a click it draws no frames while the pointer rests at '
+        'the click', (tester) async {
+      await show(tester);
+      final at = tester.getCenter(find.byType(ListView));
+      final mouse = await pressMiddle(tester, at);
+      await mouse.up();
+      await tester.pumpAndSettle();
+      expect(find.byKey(anchor), findsOneWidget);
+
+      await mouse.moveTo(at + const Offset(0, 100));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(scroll.offset, greaterThan(0));
+
+      await mouse.moveTo(at);
+      await tester.pumpAndSettle();
+      expect(find.byKey(anchor), findsOneWidget);
+    });
+
+    testWidgets('it stops when another window takes the focus', (tester) async {
+      addTearDown(() => DesktopShell.windowFocused = true);
+      await show(tester);
+      final at = tester.getCenter(find.byType(ListView));
+      final mouse = await pressMiddle(tester, at);
+      await mouse.up();
+      await mouse.moveTo(at + const Offset(0, 100));
+      await tester.pump();
+
+      DesktopShell.windowFocused = false;
+      await tester.pumpAndSettle();
       expect(find.byKey(anchor), findsNothing);
     });
 

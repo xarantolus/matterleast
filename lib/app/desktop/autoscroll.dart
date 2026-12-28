@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:matterleast/app/desktop/desktop_shell.dart';
 
 /// How far from the anchor the pointer must be before anything scrolls.
 const autoscrollDeadZone = 12.0;
@@ -52,7 +53,14 @@ class _MiddleAutoscrollState extends State<MiddleAutoscroll>
   FocusNode? _before;
 
   @override
+  void initState() {
+    super.initState();
+    DesktopShell.focus.addListener(_onWindowFocus);
+  }
+
+  @override
   void dispose() {
+    DesktopShell.focus.removeListener(_onWindowFocus);
     _focus.dispose();
     _ticker.dispose();
     super.dispose();
@@ -65,13 +73,29 @@ class _MiddleAutoscrollState extends State<MiddleAutoscroll>
       _pointer = at;
       _holding = holding;
     });
-    _lastFrame = Duration.zero;
-    _ticker.start();
     // Esc needs a focus to arrive at; the focus goes back afterwards.
     if (!holding) {
       _before = FocusManager.instance.primaryFocus;
       _focus.requestFocus();
     }
+  }
+
+  /// Runs only while there is something to scroll, so a click left standing
+  /// draws no frames.
+  void _follow(Offset pointer) {
+    _pointer = pointer;
+    final anchor = _anchor;
+    if (anchor == null) return;
+    if (autoscrollVelocity(pointer - anchor) == Offset.zero) {
+      _ticker.stop();
+    } else if (!_ticker.isActive) {
+      _lastFrame = Duration.zero;
+      _ticker.start();
+    }
+  }
+
+  void _onWindowFocus() {
+    if (!DesktopShell.focus.value) _stop();
   }
 
   void _stop() {
@@ -127,8 +151,8 @@ class _MiddleAutoscrollState extends State<MiddleAutoscroll>
         onPointerDown: (e) {
           if (e.buttons != kTertiaryButton) _stop();
         },
-        onPointerHover: (e) => _pointer = e.position,
-        onPointerMove: (e) => _pointer = e.position,
+        onPointerHover: (e) => _follow(e.position),
+        onPointerMove: (e) => _follow(e.position),
         child: RawGestureDetector(
           gestures: {
             _MiddleButtonRecognizer:
@@ -140,7 +164,7 @@ class _MiddleAutoscrollState extends State<MiddleAutoscroll>
                       _stop();
                     };
                     r.onDragStart = (at) => _start(at, holding: true);
-                    r.onDragUpdate = (at) => _pointer = at;
+                    r.onDragUpdate = _follow;
                     r.onDragEnd = () {
                       if (_holding) _stop();
                     };

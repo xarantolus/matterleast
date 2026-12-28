@@ -8,6 +8,10 @@ import 'package:matterleast/ui/tokens.dart';
 /// pointless.
 const showMoreAllowance = 54.0;
 
+/// How far above the cut the text starts to fade, and where it is gone.
+const _fadeStart = 72.0;
+const _fadeEnd = 40.0;
+
 /// Pure: the height a message body of [contentHeight] is cut to on a screen
 /// [screenHeight] tall (or at [limit]), or null when it is shown whole.
 double? collapsedHeight(
@@ -104,7 +108,6 @@ class _ShowMoreState extends State<ShowMore>
 
   @override
   Widget build(BuildContext context) {
-    final page = Theme.of(context).scaffoldBackgroundColor;
     final open = Curves.easeOutCubic.transform(
       _opening?.value ?? (_expanded ? 1 : 0),
     );
@@ -125,28 +128,15 @@ class _ShowMoreState extends State<ShowMore>
                 left: 0,
                 right: 0,
                 bottom: 0,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [page.withValues(alpha: 0), page, page],
-                      stops: const [0, 0.55, 1],
+                child: Align(
+                  alignment: Alignment.center,
+                  child: TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: context.tokens.accent,
                     ),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: Spacing.xl),
-                    child: Align(
-                      alignment: Alignment.center,
-                      child: TextButton.icon(
-                        style: TextButton.styleFrom(
-                          foregroundColor: context.tokens.accent,
-                        ),
-                        onPressed: _toggle,
-                        icon: const Icon(Icons.expand_more),
-                        label: const Text('Show more'),
-                      ),
-                    ),
+                    onPressed: _toggle,
+                    icon: const Icon(Icons.expand_more),
+                    label: const Text('Show more'),
                   ),
                 ),
               ),
@@ -208,6 +198,11 @@ class _RenderCutToHeight extends RenderProxyBox {
   ValueChanged<bool> onCut;
   var _clipped = false;
 
+  /// The text fades out itself, so what is behind it (the page, a highlight,
+  /// a hover tint) shows through.
+  var _faded = false;
+  final _fade = LayerHandle<ShaderMaskLayer>();
+
   set screenHeight(double value) {
     if (value == _screenHeight) return;
     _screenHeight = value;
@@ -240,8 +235,48 @@ class _RenderCutToHeight extends RenderProxyBox {
     final cut = collapsedHeight(full, _screenHeight, limit: _limit);
     final height = cut == null ? full : cut + (full - cut) * _open;
     _clipped = height < full;
+    final faded = _clipped && _open == 0;
+    if (faded != _faded) {
+      _faded = faded;
+      markNeedsCompositingBitsUpdate();
+    }
     size = constraints.constrain(Size(child.size.width, height));
     onCut(cut != null);
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => _faded;
+
+  @override
+  void dispose() {
+    _fade.layer = null;
+    super.dispose();
+  }
+
+  void _paintFaded(PaintingContext context, Offset offset) {
+    if (!_faded) {
+      _fade.layer = null;
+      super.paint(context, offset);
+      return;
+    }
+    final fade = _fade.layer ??= ShaderMaskLayer();
+    fade
+      ..shader =
+          const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF000000), Color(0x00000000)],
+          ).createShader(
+            Rect.fromLTRB(
+              0,
+              size.height - _fadeStart,
+              size.width,
+              size.height - _fadeEnd,
+            ),
+          )
+      ..maskRect = offset & size
+      ..blendMode = BlendMode.dstIn;
+    context.pushLayer(fade, super.paint, offset);
   }
 
   @override
@@ -255,7 +290,7 @@ class _RenderCutToHeight extends RenderProxyBox {
       needsCompositing,
       offset,
       Offset.zero & size,
-      super.paint,
+      _paintFaded,
       oldLayer: layer as ClipRectLayer?,
     );
   }
@@ -263,5 +298,7 @@ class _RenderCutToHeight extends RenderProxyBox {
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
       (!_clipped || (Offset.zero & size).contains(position)) &&
+      // What has faded out can't be tapped.
+      !(_faded && position.dy > size.height - _fadeEnd) &&
       super.hitTestChildren(result, position: position);
 }
