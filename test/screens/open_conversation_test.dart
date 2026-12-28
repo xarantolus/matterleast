@@ -442,6 +442,36 @@ void main() {
         await h.close(tester);
       });
 
+      for (final asked in [199, 220]) {
+        testWidgets(
+          'is shown when more arrived under the page, message $asked, '
+          '$window',
+          (tester) async {
+            await openAtBottom(tester);
+            unawaited(
+              openPage(
+                navigator(tester),
+                const Scaffold(body: Text('Search results')),
+              ),
+            );
+            await h.settle(tester);
+            await tester.runAsync(() async {
+              for (var i = 201; i <= 260; i++) {
+                await session.store.applyLivePost(
+                  api.Post.fromJson(post(i)),
+                  fromSelf: false,
+                  mentionsMe: false,
+                );
+              }
+            });
+            await h.settle(tester);
+            await open(tester, highlight: 'n$asked');
+            expect(message(asked), findsOneWidget);
+            await h.close(tester);
+          },
+        );
+      }
+
       testWidgets('is shown when it has to be fetched, $window', (
         tester,
       ) async {
