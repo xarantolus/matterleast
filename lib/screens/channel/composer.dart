@@ -53,6 +53,7 @@ import 'package:matterleast/ui/emoji_glyph.dart';
 import 'package:matterleast/ui/emoji_picker.dart';
 import 'package:matterleast/ui/message_display.dart';
 import 'package:matterleast/ui/person_tile.dart';
+import 'package:matterleast/ui/post_files.dart';
 import 'package:matterleast/ui/sheet_header.dart';
 import 'package:matterleast/ui/tokens.dart';
 import 'package:pasteboard/pasteboard.dart';
@@ -1417,7 +1418,7 @@ Future<List<PickedFile>> pickFiles(PickSource source, int room) async {
 
 /// The files of the message being written, each with its progress and a
 /// way to take it off.
-class AttachmentStrip extends StatelessWidget {
+class AttachmentStrip extends ConsumerWidget {
   const AttachmentStrip({
     required this.url,
     required this.attachments,
@@ -1435,7 +1436,7 @@ class AttachmentStrip extends StatelessWidget {
   final bool stalled;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.tokens;
     final text = Theme.of(context).textTheme;
     // The file cards hold two lines of text, which grow with the font.
@@ -1455,9 +1456,7 @@ class AttachmentStrip extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(right: Spacing.sm),
               child: GestureDetector(
-                onTap: a.isImage && a.path != null
-                    ? () => _open(context, a)
-                    : null,
+                onTap: a.canOpen ? () => _open(context, ref, a) : null,
                 onSecondaryTapUp: isDesktop
                     ? (d) => _menu(context, a, d.globalPosition)
                     : null,
@@ -1468,22 +1467,18 @@ class AttachmentStrip extends StatelessWidget {
                     a.error ?? (a.uploading ? 'uploading' : 'attached'),
                   ].join(', '),
                   child: SizedBox(
-                    width: a.isImage && a.path != null ? 88 : 180,
+                    width: a.hasPicture ? 88 : 180,
                     child: _Openable(
-                      name: a.isImage && a.path != null ? a.name : null,
+                      name: a.canOpen ? a.name : null,
                       child: Card.outlined(
                         margin: EdgeInsets.zero,
                         clipBehavior: Clip.antiAlias,
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
-                            if (a.isImage && a.path != null)
+                            if (a.hasPicture)
                               ExcludeSemantics(
-                                child: Image.file(
-                                  File(a.path!),
-                                  fit: BoxFit.cover,
-                                  cacheWidth: 264,
-                                ),
+                                child: _Picture(url: url, attachment: a),
                               )
                             else
                               Padding(
@@ -1524,7 +1519,7 @@ class AttachmentStrip extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                            if (a.error != null && a.isImage && a.path != null)
+                            if (a.error != null && a.hasPicture)
                               ColoredBox(
                                 color: Theme.of(context)
                                     .colorScheme
@@ -1570,11 +1565,23 @@ class AttachmentStrip extends StatelessWidget {
     );
   }
 
-  /// Opens the pictures of the draft in the gallery, at [a].
-  void _open(BuildContext context, Attachment a) {
+  /// Opens the pictures of the draft in the gallery, at [a]; any other file
+  /// as it would from a message.
+  void _open(BuildContext context, WidgetRef ref, Attachment a) {
+    if (a case Attachment(hasPicture: false, :final info?)) {
+      openFile(
+        context,
+        ref,
+        url: url,
+        file: PostFile.from(info),
+        author: 'Draft',
+        sentAt: DateTime.now(),
+      );
+      return;
+    }
     final pictures = [
       for (final b in attachments)
-        if (b.isImage && b.path != null) b,
+        if (b.hasPicture) b,
     ];
     unawaited(
       Navigator.of(context, rootNavigator: true).push(
@@ -1582,12 +1589,15 @@ class AttachmentStrip extends StatelessWidget {
           url: url,
           files: [
             for (final b in pictures)
-              PostFile(
-                id: b.clientId,
-                name: b.name,
-                extension: b.name.split('.').last.toLowerCase(),
-                localPath: b.path,
-              ),
+              if (b case Attachment(path: null, :final info?))
+                PostFile.from(info)
+              else
+                PostFile(
+                  id: b.clientId,
+                  name: b.name,
+                  extension: b.name.split('.').last.toLowerCase(),
+                  localPath: b.path,
+                ),
           ],
           initialIndex: pictures.indexOf(a),
           heroPrefix: 'draft',
@@ -1612,7 +1622,44 @@ class AttachmentStrip extends StatelessWidget {
   }
 }
 
-/// A picture of the draft: a hand and a tooltip on desktop, where [name] is
+/// The picture of [attachment], from the device while its copy is there, then
+/// from the server.
+class _Picture extends StatelessWidget {
+  const _Picture({required this.url, required this.attachment});
+
+  final String url;
+  final Attachment attachment;
+
+  @override
+  Widget build(BuildContext context) {
+    final path = attachment.path;
+    if (path == null) return _uploaded();
+    return Image.file(
+      File(path),
+      fit: BoxFit.cover,
+      cacheWidth: 264,
+      errorBuilder: (_, _, _) => _uploaded(),
+    );
+  }
+
+  Widget _uploaded() {
+    final info = attachment.info;
+    if (info == null || !(info.hasPreviewImage ?? false)) {
+      return const Icon(Icons.image_outlined);
+    }
+    return LayoutBuilder(
+      builder: (context, box) => MediaPicture(
+        url: url,
+        file: PostFile.from(info),
+        size: box.biggest,
+        decodeWidth: 264 / MediaQuery.devicePixelRatioOf(context),
+        loadNow: true,
+      ),
+    );
+  }
+}
+
+/// A file of the draft: a hand and a tooltip on desktop, where [name] is
 /// set when it opens.
 class _Openable extends StatelessWidget {
   const _Openable({required this.name, required this.child});

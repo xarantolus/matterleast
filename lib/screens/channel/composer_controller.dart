@@ -51,6 +51,13 @@ class Attachment {
     _ => false,
   };
 
+  /// Whether its picture can be shown: from the device, or once uploaded
+  /// from the server.
+  bool get hasPicture =>
+      isImage && (path != null || (info?.hasPreviewImage ?? false));
+
+  bool get canOpen => hasPicture || info != null;
+
   Attachment copyWith({double? progress, api.FileInfo? info, String? error}) =>
       Attachment(
         clientId: clientId,
@@ -201,7 +208,9 @@ class ComposerDraft extends _$ComposerDraft {
       _take(await (await _actions).loadDraft(channelId, rootId: rootId));
 
   void _take(Draft? draft) {
-    if (!ref.mounted || draft == null || state.text.text.isNotEmpty) return;
+    if (!ref.mounted || draft == null) return;
+    // The files being attached would lose their upload and their picture.
+    if (state.text.text.isNotEmpty || state.attachments.isNotEmpty) return;
     final length = draft.message.length;
     state = ComposerValue(
       quotes: state.quotes,
