@@ -328,7 +328,7 @@ void main() {
           '$_server/api/v4/files/f1/preview',
           cacheManager: media,
         ),
-        width: 200,
+        width: 400,
       ),
     );
     final page = find.byType(GalleryScreen);
@@ -397,6 +397,7 @@ void main() {
     final cache = PaintingBinding.instance.imageCache..clear();
     final picture = CachedNetworkImageProvider(
       '$_server/api/v4/files/${_photo.id}/preview',
+      scale: 0.25,
     );
     await show(tester, answer);
     await pictureShown(tester);

@@ -107,7 +107,7 @@ void openGallery(
   required int index,
   required String heroPrefix,
   required String author,
-  required DateTime sentAt,
+  DateTime? sentAt,
   double? tileWidth,
   Map<String, Byline>? bylines,
   List<MediaAction> extras = const [],

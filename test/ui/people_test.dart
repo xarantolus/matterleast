@@ -11,6 +11,7 @@ import 'package:matterleast/data/images/server_image_caches.dart';
 import 'package:matterleast/domain/post_list.dart';
 import 'package:matterleast/domain/user_profile.dart';
 import 'package:matterleast/markdown/post_doc.dart';
+import 'package:matterleast/screens/gallery/gallery_screen.dart';
 import 'package:matterleast/screens/you/profile_providers.dart';
 import 'package:matterleast/screens/you/user_profile_sheet.dart';
 import 'package:matterleast/ui/initials_badge.dart';
@@ -108,6 +109,13 @@ PostItem _post({
   authorIsBot: authorIsBot,
 );
 
+/// Lets a route finish opening; a loading picture's spinner never settles.
+Future<void> _pumps(WidgetTester tester) async {
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 void main() {
   testWidgets("tapping the author's name opens their profile", (tester) async {
     await _show(tester, PostTile(post: _post()));
@@ -116,6 +124,25 @@ void main() {
     expect(find.byType(UserProfileSheet), findsOneWidget);
     expect(find.text('Harbour master'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Message'), findsOneWidget);
+  });
+
+  testWidgets('the picture on a profile opens large, and Back returns to the '
+      'profile', (tester) async {
+    await _show(tester, PostTile(post: _post()));
+    await tester.tap(find.text('Pat Doe'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('View picture'));
+    await _pumps(tester);
+    final gallery = find.byType(GalleryScreen);
+    expect(gallery, findsOneWidget);
+    expect(
+      find.descendant(of: gallery, matching: find.text('Pat Doe')),
+      findsOneWidget,
+    );
+    await tester.pageBack();
+    await _pumps(tester);
+    expect(gallery, findsNothing);
+    expect(find.byType(UserProfileSheet), findsOneWidget);
   });
 
   testWidgets('your own profile offers Message too, for notes to yourself', (

@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matterleast/app/live_providers.dart';
 import 'package:matterleast/app/today_provider.dart';
+import 'package:matterleast/data/images/image_rules.dart';
 import 'package:matterleast/data/time_zones.dart';
+import 'package:matterleast/domain/post_files.dart';
 import 'package:matterleast/domain/sign_in_problems.dart';
 import 'package:matterleast/domain/time_labels.dart';
 import 'package:matterleast/domain/user_profile.dart';
@@ -16,6 +18,7 @@ import 'package:matterleast/ui/app_sheet.dart';
 import 'package:matterleast/ui/desktop_selection.dart';
 import 'package:matterleast/ui/emoji_glyph.dart';
 import 'package:matterleast/ui/failed_state.dart';
+import 'package:matterleast/ui/post_files.dart';
 import 'package:matterleast/ui/presence_dot.dart';
 import 'package:matterleast/ui/tokens.dart';
 import 'package:matterleast/ui/try_action.dart';
@@ -73,13 +76,7 @@ class UserProfileSheet extends ConsumerWidget {
           children: [
             Stack(
               children: [
-                UserAvatar(
-                  serverUrl: url,
-                  userId: profile.id,
-                  name: profile.name,
-                  lastPictureUpdate: profile.pictureUpdate,
-                  size: 96,
-                ),
+                _Picture(url: url, profile: profile),
                 PositionedDirectional(
                   end: 2,
                   bottom: 2,
@@ -230,6 +227,45 @@ class CustomStatusLine extends ConsumerWidget {
       textAlign: textAlign,
     );
   }
+}
+
+/// The profile picture, which opens large in the gallery.
+class _Picture extends StatelessWidget {
+  const _Picture({required this.url, required this.profile});
+
+  final String url;
+  final UserProfile profile;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: 'View picture',
+    child: Semantics(
+      button: true,
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: () => openGallery(
+          context,
+          url: url,
+          media: [
+            PostFile.profilePicture(
+              userPictureUri(url, profile.id, profile.pictureUpdate),
+              name: profile.name,
+            ),
+          ],
+          index: 0,
+          heroPrefix: 'profile',
+          author: profile.name,
+        ),
+        child: UserAvatar(
+          serverUrl: url,
+          userId: profile.id,
+          name: profile.name,
+          lastPictureUpdate: profile.pictureUpdate,
+          size: 96,
+        ),
+      ),
+    ),
+  );
 }
 
 class _Detail extends StatelessWidget {
