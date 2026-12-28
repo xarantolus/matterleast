@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matterleast/api/generated/export.dart' as api;
 import 'package:matterleast/domain/message_search.dart';
+import 'package:matterleast/domain/search_visit.dart';
 import 'package:matterleast/screens/channel/channel_screen.dart';
 import 'package:matterleast/screens/gallery/gallery_screen.dart';
 import 'package:matterleast/screens/root/rail_selection.dart';
@@ -121,15 +122,17 @@ void main() {
         serversOverride([testServerEntry(url, name: 'Test')]),
       ],
       home: (url) => SearchResultsScreen(
-        url: url,
-        teamId: teamId,
-        query: '',
-        files: true,
-        scope: const SearchScope(
+        SearchVisit(
+          url: url,
           teamId: teamId,
-          channelId: channelId,
-          channelName: 'town',
-          channelLabel: '#Town',
+
+          files: true,
+          scope: const SearchScope(
+            teamId: teamId,
+            channelId: channelId,
+            channelName: 'town',
+            channelLabel: '#Town',
+          ),
         ),
       ),
     );

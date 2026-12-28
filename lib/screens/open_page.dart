@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matterleast/app/platform.dart';
 import 'package:matterleast/domain/open_history.dart';
+import 'package:matterleast/domain/search_visit.dart';
 import 'package:matterleast/screens/root/open_panes.dart';
 import 'package:matterleast/ui/content_page.dart';
 import 'package:matterleast/ui/slide_route.dart';
@@ -12,13 +13,14 @@ import 'package:matterleast/ui/slide_route.dart';
 /// the conversation pane on a wide window, over what shows on a narrow
 /// one, and inside the popout it was opened from. With [popout] it opens
 /// in a card over the window on desktop instead, where whatever it opens
-/// stays inside the card. A [view] page is a history entry. Completes once
-/// it closes.
+/// stays inside the card. A [view] page is a history entry, and a [search]
+/// becomes one when something is opened from it. Completes once it closes.
 Future<void> openPage(
   NavigatorState navigator,
   Widget page, {
   bool popout = false,
   PlaceView? view,
+  SearchVisit? search,
   RouteSettings? settings,
 }) async {
   if (!navigator.mounted) return;
@@ -40,7 +42,12 @@ Future<void> openPage(
   final pane = container.read(paneRoutesProvider).navigator;
   final target = pane != null && pane.mounted ? pane : navigator;
   await target.push(
-    SlideRoute<void>(builder: (_) => page, view: view, settings: settings),
+    SlideRoute<void>(
+      builder: (_) => page,
+      view: view,
+      search: search,
+      settings: settings,
+    ),
   );
 }
 

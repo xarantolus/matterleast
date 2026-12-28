@@ -9,6 +9,7 @@ import 'package:matterleast/app/platform.dart';
 import 'package:matterleast/domain/channel_info.dart';
 import 'package:matterleast/domain/message_search.dart';
 import 'package:matterleast/domain/panes.dart';
+import 'package:matterleast/domain/search_visit.dart';
 import 'package:matterleast/screens/channel/composer.dart';
 import 'package:matterleast/screens/channel/composer_controller.dart';
 import 'package:matterleast/screens/channel/composer_desktop.dart';
@@ -20,8 +21,7 @@ import 'package:matterleast/screens/channel/conversation_view.dart';
 import 'package:matterleast/screens/channel/dialog_screen.dart';
 import 'package:matterleast/screens/channel/typing_line.dart';
 import 'package:matterleast/screens/channel_info/channel_providers.dart';
-import 'package:matterleast/screens/open_page.dart';
-import 'package:matterleast/screens/search/search_results_screen.dart';
+import 'package:matterleast/screens/search/open_search.dart';
 import 'package:matterleast/ui/content_page.dart';
 import 'package:matterleast/ui/custom_status_emoji.dart';
 import 'package:matterleast/ui/focus_region.dart';
@@ -216,20 +216,20 @@ class ConversationScaffold extends ConsumerWidget {
     );
   }
 
-  Future<void> _searchHere(BuildContext context, ChannelInfo info) => openPage(
-    Navigator.of(context),
-    SearchResultsScreen(
-      url: url,
-      teamId: info.teamId,
-      query: '',
-      scope: SearchScope(
-        teamId: info.teamId,
-        channelId: info.id,
-        channelName: info.name,
-        channelLabel: info.conversation ? info.title : '#${info.title}',
-      ),
-    ),
-  );
+  Future<void> _searchHere(BuildContext context, ChannelInfo info) =>
+      openSearch(
+        Navigator.of(context),
+        SearchVisit(
+          url: url,
+          teamId: info.teamId,
+          scope: SearchScope(
+            teamId: info.teamId,
+            channelId: info.id,
+            channelName: info.name,
+            channelLabel: info.conversation ? info.title : '#${info.title}',
+          ),
+        ),
+      );
 }
 
 /// A title with a quiet line under it.

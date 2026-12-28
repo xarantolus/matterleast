@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matterleast/app/platform.dart';
 import 'package:matterleast/domain/open_history.dart';
+import 'package:matterleast/domain/search_visit.dart';
 import 'package:matterleast/ui/density.dart';
 import 'package:matterleast/ui/motion.dart';
 
@@ -18,18 +19,23 @@ class SlideRoute<T> extends PageRoute<T> {
     required this.builder,
     this.instant = false,
     this.view,
+    this.search,
     super.settings,
   }) : wholePage = false;
 
   /// A page of its own rather than a content view, such as signing in.
   SlideRoute.page({required this.builder, this.instant = false, super.settings})
     : wholePage = true,
-      view = null;
+      view = null,
+      search = null;
 
   final WidgetBuilder builder;
 
   /// The team-wide page it shows, which Back and Forward return to.
   final PlaceView? view;
+
+  /// The search it shows, which Back returns to as it was left.
+  final SearchVisit? search;
 
   /// Shown at once rather than sliding in.
   final bool instant;

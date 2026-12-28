@@ -7,6 +7,7 @@ import 'package:matterleast/app/providers.dart';
 import 'package:matterleast/data/actions/message_search.dart';
 import 'package:matterleast/domain/inbox.dart';
 import 'package:matterleast/domain/message_search.dart';
+import 'package:matterleast/domain/search_visit.dart';
 import 'package:matterleast/domain/server_entry.dart';
 import 'package:matterleast/domain/server_features.dart';
 import 'package:matterleast/screens/search/search_providers.dart';
@@ -58,9 +59,11 @@ void main() {
       tester,
       home ??
           SearchResultsScreen(
-            url: url,
-            teamId: url == null ? '' : 't',
-            query: 'boat',
+            SearchVisit(
+              url: url,
+              teamId: url == null ? '' : 't',
+              query: 'boat',
+            ),
           ),
       overrides: [
         serversOverride([_server(_a, 'First'), _server(_b, 'Second')]),
@@ -161,11 +164,8 @@ void main() {
     final late = Completer<List<FileHit>>();
     await pumpApp(
       tester,
-      const SearchResultsScreen(
-        url: null,
-        teamId: '',
-        query: 'boat',
-        files: true,
+      SearchResultsScreen(
+        SearchVisit(url: null, teamId: '', query: 'boat', files: true),
       ),
       overrides: [
         serversOverride([_server(_a, 'First'), _server(_b, 'Second')]),
@@ -209,7 +209,7 @@ void main() {
     await show(
       tester,
       url: _a,
-      home: const SearchResultsScreen(url: _a, teamId: 't', query: ''),
+      home: SearchResultsScreen(SearchVisit(url: _a, teamId: 't')),
     );
     expect(asked, isEmpty);
     expect(find.text('Search messages and files'), findsOneWidget);
@@ -224,11 +224,13 @@ void main() {
     await show(
       tester,
       url: _a,
-      home: const SearchResultsScreen(
-        url: _a,
-        teamId: 't',
-        query: '',
-        scope: SearchScope(teamId: 't', username: 'wren'),
+      home: SearchResultsScreen(
+        SearchVisit(
+          url: _a,
+          teamId: 't',
+
+          scope: const SearchScope(teamId: 't', username: 'wren'),
+        ),
       ),
     );
     await tester.testTextInput.receiveAction(TextInputAction.search);
@@ -246,7 +248,7 @@ void main() {
     addTearDown(tester.view.reset);
     await pumpApp(
       tester,
-      const SearchResultsScreen(url: _a, teamId: 't', query: '', files: true),
+      SearchResultsScreen(SearchVisit(url: _a, teamId: 't', files: true)),
       overrides: [
         serversOverride([_server(_a, 'A')]),
         featuresProvider(_a).overrideWith(

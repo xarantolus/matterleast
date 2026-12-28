@@ -37,7 +37,7 @@ class PlaceReconciler {
 
   /// Selects [target] in the rail and leaves open what is open, for a
   /// conversation followed from another or gone back to across teams.
-  void selectKeepingOpen(RailTarget target) {
+  void selectKeepingOpen(RailTarget? target) {
     _keeping = true;
     try {
       _ref.read(railSelectionProvider.notifier).select(target);

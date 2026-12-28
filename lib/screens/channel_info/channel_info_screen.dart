@@ -9,6 +9,7 @@ import 'package:matterleast/app/extras_providers.dart';
 import 'package:matterleast/data/actions/channel_actions.dart';
 import 'package:matterleast/domain/channel_info.dart';
 import 'package:matterleast/domain/message_search.dart';
+import 'package:matterleast/domain/search_visit.dart';
 import 'package:matterleast/domain/sign_in_problems.dart';
 import 'package:matterleast/domain/time_labels.dart';
 import 'package:matterleast/screens/agents/ask_agents_sheet.dart';
@@ -25,7 +26,7 @@ import 'package:matterleast/screens/channel_info/pinned_screen.dart';
 import 'package:matterleast/screens/open_channel.dart';
 import 'package:matterleast/screens/open_page.dart';
 import 'package:matterleast/screens/root/root_providers.dart';
-import 'package:matterleast/screens/search/search_results_screen.dart';
+import 'package:matterleast/screens/search/open_search.dart';
 import 'package:matterleast/screens/you/user_profile_sheet.dart';
 import 'package:matterleast/ui/clickable.dart';
 import 'package:matterleast/ui/confirm_dialog.dart';
@@ -253,11 +254,11 @@ class _ChannelInfoScreenState extends ConsumerState<ChannelInfoScreen> {
                   leading: const Icon(Icons.description_outlined),
                   title: const Text('Files'),
                   trailing: _Count(stats?.filesCount),
-                  onTap: () => _push(
-                    SearchResultsScreen(
+                  onTap: () => openSearch(
+                    Navigator.of(context),
+                    SearchVisit(
                       url: widget.url,
                       teamId: info.teamId,
-                      query: '',
                       files: true,
                       scope: SearchScope(
                         teamId: info.teamId,
