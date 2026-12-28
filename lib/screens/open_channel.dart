@@ -227,11 +227,19 @@ bool _isOnScreen(
   final routes = container.read(conversationRoutesProvider);
   final top = routes.stack.lastOrNull;
   return !routes.modalOnTop &&
-      (top == null || top is ConversationRoute) &&
+      (top == null ||
+          top is ConversationRoute &&
+              _conversationKey(top.target) == conversation) &&
       container.read(paneRoutesProvider).stack.isEmpty &&
       (container.read(readingPlacesProvider).shows(conversation, postId) ??
           false);
 }
+
+ConversationKey _conversationKey(ConversationTarget target) => (
+  url: target.url,
+  channelId: target.channelId,
+  rootId: target is ThreadTarget ? target.rootId : null,
+);
 
 bool _showsPostOnly(ConversationTarget target) =>
     target.highlightPostId != null && !target.focusComposer;

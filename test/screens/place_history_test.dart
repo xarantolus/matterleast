@@ -582,6 +582,20 @@ void main() {
       await finish(tester);
     });
 
+    testWidgets('a message on screen only under the open thread is a step of '
+        'its own', (tester) async {
+      await start(tester);
+      await open(tester, urlA(), _xId);
+      await open(tester, urlA(), _xId, rootId: 'x5');
+      await open(tester, urlA(), _xId, highlight: 'x38', followed: true);
+      await step(tester, forward: false);
+      expect(shown(tester), contains('A x x5'));
+      expect(find.byType(ThreadScreen).hitTestable(), findsOneWidget);
+      await step(tester, forward: true);
+      expect(find.byType(ChannelScreen).hitTestable(), findsOneWidget);
+      await finish(tester);
+    });
+
     testWidgets('retraces links that lead back to a channel further down', (
       tester,
     ) async {
