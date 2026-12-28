@@ -87,8 +87,8 @@ final class StoredDraftFamily extends $Family
 }
 
 /// The composer of one conversation. Lives as long as the conversation is
-/// on screen, so rebuilds and the drawer keep what was typed; the draft
-/// keeps it after that. With a [forward] link it writes the comment for
+/// on screen or a file isn't uploaded yet, so rebuilds and the drawer keep
+/// what was typed; the draft keeps it after that. With a [forward] link it writes the comment for
 /// forwarding that message instead: no draft, commands, files or typing
 /// signal, and sending posts the comment and the link.
 
@@ -96,15 +96,15 @@ final class StoredDraftFamily extends $Family
 final composerDraftProvider = ComposerDraftFamily._();
 
 /// The composer of one conversation. Lives as long as the conversation is
-/// on screen, so rebuilds and the drawer keep what was typed; the draft
-/// keeps it after that. With a [forward] link it writes the comment for
+/// on screen or a file isn't uploaded yet, so rebuilds and the drawer keep
+/// what was typed; the draft keeps it after that. With a [forward] link it writes the comment for
 /// forwarding that message instead: no draft, commands, files or typing
 /// signal, and sending posts the comment and the link.
 final class ComposerDraftProvider
     extends $NotifierProvider<ComposerDraft, ComposerValue> {
   /// The composer of one conversation. Lives as long as the conversation is
-  /// on screen, so rebuilds and the drawer keep what was typed; the draft
-  /// keeps it after that. With a [forward] link it writes the comment for
+  /// on screen or a file isn't uploaded yet, so rebuilds and the drawer keep
+  /// what was typed; the draft keeps it after that. With a [forward] link it writes the comment for
   /// forwarding that message instead: no draft, commands, files or typing
   /// signal, and sending posts the comment and the link.
   ComposerDraftProvider._({
@@ -151,11 +151,11 @@ final class ComposerDraftProvider
   }
 }
 
-String _$composerDraftHash() => r'd375927105044e236d8f734af82fd51f42615605';
+String _$composerDraftHash() => r'ea2ce744cdb0607e76071cba37a4825881029560';
 
 /// The composer of one conversation. Lives as long as the conversation is
-/// on screen, so rebuilds and the drawer keep what was typed; the draft
-/// keeps it after that. With a [forward] link it writes the comment for
+/// on screen or a file isn't uploaded yet, so rebuilds and the drawer keep
+/// what was typed; the draft keeps it after that. With a [forward] link it writes the comment for
 /// forwarding that message instead: no draft, commands, files or typing
 /// signal, and sending posts the comment and the link.
 
@@ -178,8 +178,8 @@ final class ComposerDraftFamily extends $Family
       );
 
   /// The composer of one conversation. Lives as long as the conversation is
-  /// on screen, so rebuilds and the drawer keep what was typed; the draft
-  /// keeps it after that. With a [forward] link it writes the comment for
+  /// on screen or a file isn't uploaded yet, so rebuilds and the drawer keep
+  /// what was typed; the draft keeps it after that. With a [forward] link it writes the comment for
   /// forwarding that message instead: no draft, commands, files or typing
   /// signal, and sending posts the comment and the link.
 
@@ -198,8 +198,8 @@ final class ComposerDraftFamily extends $Family
 }
 
 /// The composer of one conversation. Lives as long as the conversation is
-/// on screen, so rebuilds and the drawer keep what was typed; the draft
-/// keeps it after that. With a [forward] link it writes the comment for
+/// on screen or a file isn't uploaded yet, so rebuilds and the drawer keep
+/// what was typed; the draft keeps it after that. With a [forward] link it writes the comment for
 /// forwarding that message instead: no draft, commands, files or typing
 /// signal, and sending posts the comment and the link.
 

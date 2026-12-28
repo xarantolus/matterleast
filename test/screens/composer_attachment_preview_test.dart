@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -69,7 +70,11 @@ Override _rights(String url) =>
 /// Whether the conversation is open.
 final _here = ValueNotifier(true);
 
-Future<ServerHarness> _pasteAnImage(WidgetTester tester) async {
+/// Pastes an image; its upload is answered once [uploaded] completes.
+Future<ServerHarness> _pasteAnImage(
+  WidgetTester tester, {
+  Future<void>? uploaded,
+}) async {
   final dir = Directory.systemTemp.createTempSync();
   _temps.add(dir);
   final temp = dir.path;
@@ -93,11 +98,12 @@ Future<ServerHarness> _pasteAnImage(WidgetTester tester) async {
     tester,
     size: const Size(900, 700),
     platform: TargetPlatform.linux,
-    handle: (r) {
+    handle: (r) async {
       if (r.path == '/api/v4/uploads') {
         return ok({'id': 'u1', 'file_offset': 0, 'file_size': _png.length});
       }
       if (r.path.startsWith('/api/v4/uploads/') || r.path == '/api/v4/files') {
+        await uploaded;
         final info = {
           'id': 'f1',
           'name': 'pasted.png',
@@ -187,6 +193,30 @@ void main() {
     expect(find.byTooltip('Remove'), findsOneWidget);
     expect(find.byIcon(Icons.insert_drive_file_outlined), findsNothing);
     expect(_thumbnail, findsOneWidget);
+    await h.close(tester);
+  });
+
+  testWidgets('an upload goes on while another channel is open', (
+    tester,
+  ) async {
+    addTearDown(() => _here.value = true);
+    final uploaded = Completer<void>();
+    final h = await _pasteAnImage(tester, uploaded: uploaded.future);
+    expect(find.byTooltip('Cancel upload'), findsOneWidget);
+
+    _here.value = false;
+    await _until(tester, h, () => false, rounds: 4);
+    expect(find.text('Another channel'), findsOneWidget);
+    uploaded.complete();
+    await _until(tester, h, () => false, rounds: 4);
+
+    _here.value = true;
+    await _until(
+      tester,
+      h,
+      () => find.byTooltip('Remove').evaluate().isNotEmpty,
+    );
+    expect(find.byTooltip('Remove'), findsOneWidget);
     await h.close(tester);
   });
 

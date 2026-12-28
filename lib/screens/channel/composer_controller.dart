@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show KeepAliveLink;
 import 'package:matterleast/api/api_error.dart';
 import 'package:matterleast/api/generated/export.dart' as api;
 import 'package:matterleast/app/composer_providers.dart';
@@ -157,8 +158,8 @@ Stream<Draft?> storedDraft(
 }
 
 /// The composer of one conversation. Lives as long as the conversation is
-/// on screen, so rebuilds and the drawer keep what was typed; the draft
-/// keeps it after that. With a [forward] link it writes the comment for
+/// on screen or a file isn't uploaded yet, so rebuilds and the drawer keep
+/// what was typed; the draft keeps it after that. With a [forward] link it writes the comment for
 /// forwarding that message instead: no draft, commands, files or typing
 /// signal, and sending posts the comment and the link.
 @riverpod
@@ -277,6 +278,19 @@ class ComposerDraft extends _$ComposerDraft {
 
   final _uploads = <String, FileUpload>{};
 
+  /// Held while a file is uploading or failed: only uploaded ones are in
+  /// the draft, so leaving would lose it.
+  KeepAliveLink? _unfinished;
+
+  void _keepWhileUnfinished() {
+    if (state.attachments.any((a) => a.info == null)) {
+      _unfinished ??= ref.keepAlive();
+    } else {
+      _unfinished?.close();
+      _unfinished = null;
+    }
+  }
+
   /// Files a drop attaches start in the same microsecond, before any of
   /// them is on the message, so the count alone keeps their ids apart.
   var _attachCount = 0;
@@ -291,6 +305,7 @@ class ComposerDraft extends _$ComposerDraft {
       attachments: attachments,
       priority: state.priority,
     );
+    _keepWhileUnfinished();
   }
 
   void _updateAttachment(String clientId, Attachment Function(Attachment) f) =>
@@ -306,6 +321,7 @@ class ComposerDraft extends _$ComposerDraft {
     required int size,
     String? path,
   }) async {
+    _unfinished ??= ref.keepAlive();
     final clientId =
         '${DateTime.now().microsecondsSinceEpoch}-${_attachCount++}';
     final limit = (await (await ref.read(
@@ -339,7 +355,7 @@ class ComposerDraft extends _$ComposerDraft {
     try {
       final info = await upload.done;
       _updateAttachment(clientId, (a) => a.copyWith(info: info, progress: 1));
-      _saveDraft();
+      if (ref.mounted) _saveDraft();
     } on Cancelled {
       // Removed by the user; nothing to show.
     } on ApiError catch (e) {
