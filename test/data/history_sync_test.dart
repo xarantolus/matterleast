@@ -178,6 +178,75 @@ void main() {
       expect(await shown(rootId: 'root'), ['r1', 'r2']);
     });
 
+    group('replies older than the newest page', () {
+      /// A thread of 100 replies whose newest 60 are a page of their own.
+      var all = replies(1, 100);
+      late List<SeenRequest> updates;
+
+      Reply? serveThread(SeenRequest r) {
+        if (!r.path.endsWith('/thread')) return null;
+        final query = r.raw.uri.queryParameters;
+        if (query['updatesOnly'] == 'true') {
+          updates.add(r);
+          final since = int.parse(query['fromUpdateAt']!);
+          final changed = [
+            for (final p in all)
+              if ((p['update_at']! as int) >= since) p,
+          ];
+          return ok(answer(thread(changed), hasNext: false));
+        }
+        final from = int.parse(query['fromCreateAt'] ?? '0');
+        final left = [
+          for (final p in all)
+            if (p['delete_at'] == null &&
+                (from == 0 || (p['create_at']! as int) < from))
+              p,
+        ];
+        return ok(
+          answer(thread(left.take(60).toList()), hasNext: left.length > 60),
+        );
+      }
+
+      Future<void> openAll(String version) async {
+        all = replies(1, 100);
+        updates = [];
+        serve(serveThread);
+        await store().applyConfig('client_config', {'Version': version});
+        await actions.refreshThread('root');
+        await actions.olderInThread(
+          'root',
+          oldestId: 'r41',
+          oldestAt: DateTime.fromMillisecondsSinceEpoch(ms(41), isUtc: true),
+        );
+        expect(await shown(rootId: 'root'), contains('r5'));
+      }
+
+      void delete(int i, {required int at}) => all = [
+        for (final p in all)
+          p['id'] == 'r$i' ? msg('r$i', i, root: 'root', deleted: at) : p,
+      ];
+
+      test('leave too, from 12.1 on', () async {
+        await openAll('12.1.0');
+        delete(5, at: 200);
+        // A newer reply must not hide that the deletion was missed.
+        all = [msg('r101', 300, root: 'root'), ...all];
+        await live(all.first);
+        await actions.refreshThread('root');
+
+        final now = await shown(rootId: 'root');
+        expect(now, isNot(contains('r5')));
+        expect(now, containsAll(['r4', 'r6', 'r101']));
+      });
+
+      test('are not asked for where the server leaves them out', () async {
+        await openAll('12.0.1');
+        delete(5, at: 200);
+        await actions.refreshThread('root');
+        expect(updates, isEmpty);
+      });
+    });
+
     test('a reply that arrives while the thread is fetched stays', () async {
       await storeThread(replies(1, 2));
       server.handle = (r) async {
