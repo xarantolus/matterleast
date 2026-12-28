@@ -60,7 +60,9 @@ class _AddServerScreenState extends ConsumerState<AddServerScreen> {
   }
 
   Future<void> _connect() async {
-    FocusScope.of(context).unfocus();
+    // Only a field: the page itself keeps the keys.
+    final focused = FocusManager.instance.primaryFocus;
+    if (focused is! FocusScopeNode) focused?.unfocus();
     final navigator = Navigator.of(context);
     final target = await ref
         .read(addServerControllerProvider.notifier)
