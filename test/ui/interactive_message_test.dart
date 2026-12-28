@@ -267,6 +267,39 @@ void main() {
     expect(sent.single.selectedOption, 'kiwi');
   });
 
+  testWidgets('a long menu shows its options above the keyboard', (
+    tester,
+  ) async {
+    final post = _post({
+      'attachments': [
+        {
+          'actions': [
+            {
+              'id': 'part',
+              'name': 'Choose a part',
+              'type': 'select',
+              'options': [
+                for (var i = 1; i <= 20; i++)
+                  {'text': 'Part $i', 'value': '$i'},
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.625;
+    addTearDown(tester.view.reset);
+    await pump(tester, integration(post));
+    await tester.tap(find.text('Choose a part'));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 900);
+    await tester.pumpAndSettle();
+    final keyboardTop = (2400 - 900) / 2.625;
+    for (final option in ['Part 1', 'Part 3']) {
+      expect(tester.getRect(find.text(option)).bottom, lessThan(keyboardTop));
+    }
+  });
+
   testWidgets('a collapsible section opens on tap', (tester) async {
     await pump(
       tester,
