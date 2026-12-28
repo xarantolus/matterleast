@@ -187,8 +187,8 @@ class Directory {
             teamIds: [teamId],
             public: true,
             private: true,
-            page: '0',
-            perPage: '$pageSize',
+            page: 0,
+            perPage: pageSize,
           ),
         ),
       )).channels;

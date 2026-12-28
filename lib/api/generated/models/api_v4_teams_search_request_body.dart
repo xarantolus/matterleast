@@ -23,11 +23,11 @@ class ApiV4TeamsSearchRequestBody {
 
   @LenientString()
   final String? term;
-  @LenientString()
-  final String? page;
-  @LenientString()
+  @LenientInt()
+  final int? page;
+  @LenientInt()
   @JsonKey(name: 'per_page')
-  final String? perPage;
+  final int? perPage;
   @LenientBool()
   @JsonKey(name: 'allow_open_invite')
   final bool? allowOpenInvite;

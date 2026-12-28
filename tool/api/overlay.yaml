@@ -46,6 +46,14 @@ actions:
   # --- wrong request shapes, checked against a 12.0 server ---
   - target: "$.paths['/api/v4/emoji/search'].post.requestBody.content['application/json'].schema.properties.prefix_only"
     update: {type: boolean}
+  - target: "$.paths['/api/v4/channels/search'].post.requestBody.content['application/json'].schema.properties.page"
+    update: {type: integer}
+  - target: "$.paths['/api/v4/channels/search'].post.requestBody.content['application/json'].schema.properties.per_page"
+    update: {type: integer}
+  - target: "$.paths['/api/v4/teams/search'].post.requestBody.content['application/json'].schema.properties.page"
+    update: {type: integer}
+  - target: "$.paths['/api/v4/teams/search'].post.requestBody.content['application/json'].schema.properties.per_page"
+    update: {type: integer}
   - target: "$.paths['/api/v4/teams/members/invite'].post.parameters"
     remove: true
   - target: "$.paths['/api/v4/teams/members/invite'].post"

@@ -30,8 +30,8 @@ ApiV4ChannelsSearchRequestBody _$ApiV4ChannelsSearchRequestBodyFromJson(
   public: const LenientBool().fromJson(json['public']),
   private: const LenientBool().fromJson(json['private']),
   deleted: const LenientBool().fromJson(json['deleted']),
-  page: const LenientString().fromJson(json['page']),
-  perPage: const LenientString().fromJson(json['per_page']),
+  page: const LenientInt().fromJson(json['page']),
+  perPage: const LenientInt().fromJson(json['per_page']),
 );
 
 Map<String, dynamic> _$ApiV4ChannelsSearchRequestBodyToJson(
@@ -52,8 +52,8 @@ Map<String, dynamic> _$ApiV4ChannelsSearchRequestBodyToJson(
   'public': const LenientBool().toJson(instance.public),
   'private': const LenientBool().toJson(instance.private),
   'deleted': const LenientBool().toJson(instance.deleted),
-  'page': const LenientString().toJson(instance.page),
-  'per_page': const LenientString().toJson(instance.perPage),
+  'page': const LenientInt().toJson(instance.page),
+  'per_page': const LenientInt().toJson(instance.perPage),
   'exclude_policy_constrained': instance.excludePolicyConstrained,
   'include_search_by_id': instance.includeSearchById,
   'exclude_remote': instance.excludeRemote,

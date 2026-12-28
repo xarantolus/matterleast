@@ -129,6 +129,9 @@ void main() {
       );
       expect(sent.body['private'], isTrue);
       expect(sent.body['team_ids'], [teamId]);
+      // The server refuses these as text.
+      expect(sent.body['page'], 0);
+      expect(sent.body['per_page'], isA<int>());
     });
 
     for (final status in [403, 404, 501]) {
