@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:drift/drift.dart';
 import 'package:matterleast/api/api_error.dart';
 import 'package:matterleast/api/generated/export.dart' as api;
@@ -263,9 +265,53 @@ class ConversationActions {
         reachesStart: !(page.hasNext ?? false),
         newestStored: newestStored,
       );
+      await _threadUpdates(rootId, page);
       await _missingUsers(rootId: rootId);
     },
   );
+
+  /// Edits and deletions of stored replies older than [newest], the page
+  /// just fetched, made while no event could tell us.
+  Future<void> _threadUpdates(String rootId, api.PostList newest) async {
+    // Older servers leave the deleted ones out.
+    if (!(await _db.features()).atLeast(12, 1)) return;
+    final key = SyncKeys.threadUpdatesSince(rootId);
+    final since = await _db.syncInt(key);
+    var upTo = _lastUpdate(newest, since ?? 0);
+    if (since != null &&
+        (newest.hasNext ?? false) &&
+        await _store.hasRepliesBefore(rootId, newest)) {
+      final crt = await _db.collapsedThreads();
+      final group = await _attributes();
+      var from = since;
+      for (;;) {
+        final page = await _call(
+          () => _client.posts.getPostThread(
+            propertyGroup: group,
+            postId: rootId,
+            perPage: pageSize,
+            fromUpdateAt: from,
+            updatesOnly: true,
+            direction: 'down',
+            collapsedThreads: crt,
+            collapsedThreadsExtended: crt,
+          ),
+        );
+        await _store.applyThreadUpdates(page);
+        final last = _lastUpdate(page, from);
+        if (last > upTo) upTo = last;
+        // The time itself is asked for again, so none sharing it is missed.
+        if (!(page.hasNext ?? false) || last <= from) break;
+        from = last;
+      }
+    }
+    await _db.setSyncInt(key, upTo);
+  }
+
+  static int _lastUpdate(api.PostList page, int atLeast) =>
+      (page.posts ?? const {}).values
+          .map((p) => p.updateAt?.millisecondsSinceEpoch ?? 0)
+          .fold(atLeast, math.max);
 
   Future<void> olderInThread(
     String rootId, {

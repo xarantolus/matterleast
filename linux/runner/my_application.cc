@@ -2,7 +2,9 @@
 
 #include <flutter_linux/flutter_linux.h>
 
+#include "file_drop.h"
 #include "flutter/generated_plugin_registrant.h"
+#include "image_clipboard.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
@@ -69,7 +71,10 @@ static void my_application_activate(GApplication* application) {
                            self);
   gtk_widget_realize(GTK_WIDGET(view));
 
+  file_drop_connect(view);
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+  file_drop_accept_files(view);
+  image_clipboard_register(view);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }

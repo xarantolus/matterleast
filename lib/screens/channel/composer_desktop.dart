@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -34,8 +36,9 @@ double suggestionWidth(
 String baseName(String path) => path.split(RegExp(r'[\\/]')).last;
 
 /// Starts an upload for each dropped file that fits beside the [have] files
-/// already attached. Returns how many were left out for the limit.
-Future<int> attachDropped(
+/// already attached. Returns how many were left out for the limit, and how
+/// many the app may not read, as in a sandbox.
+Future<({int skipped, int unreadable})> attachDropped(
   Iterable<XFile> files, {
   required int have,
   required AttachFile attach,
@@ -43,15 +46,28 @@ Future<int> attachDropped(
   final list = files.toList();
   final room = (maxAttachments - have).clamp(0, maxAttachments);
   final taken = list.take(room).toList();
-  final sizes = [for (final f in taken) await f.length()];
+  final sizes = [for (final f in taken) await _sizeOf(f)];
   for (var i = 0; i < taken.length; i++) {
     final f = taken[i];
+    final size = sizes[i];
+    if (size == null) continue;
     final name = baseName(f.name.isEmpty ? f.path : f.name);
     // Not awaited: the uploads run side by side and report their own
     // progress and failures.
-    attach(open: f.openRead, name: name, size: sizes[i], path: f.path).ignore();
+    attach(open: f.openRead, name: name, size: size, path: f.path).ignore();
   }
-  return list.length - taken.length;
+  return (
+    skipped: list.length - taken.length,
+    unreadable: sizes.where((size) => size == null).length,
+  );
+}
+
+Future<int?> _sizeOf(XFile file) async {
+  try {
+    return await file.length();
+  } on FileSystemException {
+    return null;
+  }
 }
 
 /// Pure: whether a key press is typing that belongs in the composer. A
@@ -229,14 +245,24 @@ class _ConversationDropTargetState
     final messenger = ScaffoldMessenger.of(context);
     final files = dropped.where((f) => f is! DropItemDirectory).toList();
     final draft = ref.read(_draft.notifier);
-    final skipped = await attachDropped(
+    final (:skipped, :unreadable) = await attachDropped(
       files,
       have: ref.read(_draft).attachments.length,
       attach: ({required open, required name, required size, path}) =>
           draft.attach(open: open, name: name, size: size, path: path),
     );
     if (!mounted) return;
-    if (skipped > 0) {
+    // A drop always holds something, so nothing at all is as unreadable.
+    if (unreadable > 0 || dropped.isEmpty) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            "Couldn't read ${unreadable > 1 ? '$unreadable files' : 'the file'}"
+            '. Attach it with the + button instead.',
+          ),
+        ),
+      );
+    } else if (skipped > 0) {
       messenger.showSnackBar(
         const SnackBar(
           content: Text('A message can carry $maxAttachments files at most.'),

@@ -17,6 +17,7 @@ import 'package:matterleast/screens/you/profile_attributes_list.dart';
 import 'package:matterleast/screens/you/profile_providers.dart';
 import 'package:matterleast/ui/content_page.dart';
 import 'package:matterleast/ui/narrow_page.dart';
+import 'package:matterleast/ui/smooth_clip.dart';
 import 'package:matterleast/ui/tokens.dart';
 import 'package:matterleast/ui/user_avatar.dart';
 
@@ -202,24 +203,24 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
           Center(
             child: Stack(
               children: [
-                ClipOval(
-                  child: SizedBox.square(
-                    dimension: 112,
-                    child: picture != null
-                        ? Image.file(
-                            picture,
-                            fit: BoxFit.cover,
-                            semanticLabel: 'New profile picture',
-                          )
-                        : UserAvatar(
-                            serverUrl: widget.url,
-                            userId: widget.profile.id,
-                            name: widget.profile.name,
-                            lastPictureUpdate: widget.profile.pictureUpdate,
-                            size: 112,
-                          ),
+                if (picture != null)
+                  SmoothClip(
+                    child: Image.file(
+                      picture,
+                      width: 112,
+                      height: 112,
+                      fit: BoxFit.cover,
+                      semanticLabel: 'New profile picture',
+                    ),
+                  )
+                else
+                  UserAvatar(
+                    serverUrl: widget.url,
+                    userId: widget.profile.id,
+                    name: widget.profile.name,
+                    lastPictureUpdate: widget.profile.pictureUpdate,
+                    size: 112,
                   ),
-                ),
                 if (!(locks?.picture ?? false))
                   PositionedDirectional(
                     end: 0,

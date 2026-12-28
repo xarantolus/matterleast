@@ -22,6 +22,10 @@ abstract final class SyncKeys {
   static const lastFullSync = 'last_full_sync';
   static String channelsSince(String teamId) => 'channels_since:$teamId';
 
+  /// Up to when a thread's edits and deletions were received.
+  static String threadUpdatesSince(String rootId) =>
+      'thread_updates_since:$rootId';
+
   /// The search terms that find the user's mentions, kept with the user.
   static const mentionTerms = 'mention_terms';
 

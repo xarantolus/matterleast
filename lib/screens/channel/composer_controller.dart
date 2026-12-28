@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show KeepAliveLink;
 import 'package:matterleast/api/api_error.dart';
 import 'package:matterleast/api/generated/export.dart' as api;
 import 'package:matterleast/app/composer_providers.dart';
@@ -157,10 +158,11 @@ Stream<Draft?> storedDraft(
 }
 
 /// The composer of one conversation. Lives as long as the conversation is
-/// on screen, so rebuilds and the drawer keep what was typed; the draft
-/// keeps it after that. With a [forward] link it writes the comment for
-/// forwarding that message instead: no draft, commands, files or typing
-/// signal, and sending posts the comment and the link.
+/// on screen or a file isn't uploaded yet, so rebuilds and the drawer keep
+/// what was typed; the draft keeps it after that. With a [forward] link it
+/// writes the comment for forwarding that message instead: no draft,
+/// commands, files or typing signal, and sending posts the comment and the
+/// link.
 @riverpod
 class ComposerDraft extends _$ComposerDraft {
   var _teamId = '';
@@ -179,11 +181,21 @@ class ComposerDraft extends _$ComposerDraft {
     String rootId, {
     String forward = '',
   }) {
-    final actions = _actions;
-    ref.onDispose(() {
-      if (forward.isEmpty) {
-        unawaited(actions.then((a) => a.leaveDraft(channelId, rootId: rootId)));
+    if (forward.isEmpty) {
+      // Not on dispose, which waits for the files.
+      final actions = _actions;
+      ref.onCancel(() => _sendDraft(actions));
+    }
+    // Nothing one account wrote may be there for the next.
+    ref.listen(serverSessionProvider(url), (was, now) {
+      final before = was?.value;
+      final after = now.value;
+      if (before != null && after != null && !identical(before, after)) {
+        ref.invalidateSelf();
       }
+    });
+    ref.onDispose(() {
+      _unfinished = null;
       unawaited(_suggesting?.cancel());
       for (final u in _uploads.values) {
         u.cancel();
@@ -203,6 +215,9 @@ class ComposerDraft extends _$ComposerDraft {
     }
     return const ComposerValue();
   }
+
+  void _sendDraft(Future<ComposerActions> actions) =>
+      unawaited(actions.then((a) => a.leaveDraft(channelId, rootId: rootId)));
 
   Future<void> _restore() async =>
       _take(await (await _actions).loadDraft(channelId, rootId: rootId));
@@ -277,6 +292,19 @@ class ComposerDraft extends _$ComposerDraft {
 
   final _uploads = <String, FileUpload>{};
 
+  /// Held while a file is uploading or failed: only uploaded ones are in
+  /// the draft, so leaving would lose it.
+  KeepAliveLink? _unfinished;
+
+  void _keepWhileUnfinished() {
+    if (state.attachments.any((a) => a.info == null)) {
+      _unfinished ??= ref.keepAlive();
+    } else {
+      _unfinished?.close();
+      _unfinished = null;
+    }
+  }
+
   /// Files a drop attaches start in the same microsecond, before any of
   /// them is on the message, so the count alone keeps their ids apart.
   var _attachCount = 0;
@@ -291,6 +319,7 @@ class ComposerDraft extends _$ComposerDraft {
       attachments: attachments,
       priority: state.priority,
     );
+    _keepWhileUnfinished();
   }
 
   void _updateAttachment(String clientId, Attachment Function(Attachment) f) =>
@@ -306,6 +335,7 @@ class ComposerDraft extends _$ComposerDraft {
     required int size,
     String? path,
   }) async {
+    _unfinished ??= ref.keepAlive();
     final clientId =
         '${DateTime.now().microsecondsSinceEpoch}-${_attachCount++}';
     final limit = (await (await ref.read(
@@ -339,7 +369,10 @@ class ComposerDraft extends _$ComposerDraft {
     try {
       final info = await upload.done;
       _updateAttachment(clientId, (a) => a.copyWith(info: info, progress: 1));
+      if (!ref.mounted) return;
+      final left = ref.isPaused;
       _saveDraft();
+      if (left) _sendDraft(_actions);
     } on Cancelled {
       // Removed by the user; nothing to show.
     } on ApiError catch (e) {

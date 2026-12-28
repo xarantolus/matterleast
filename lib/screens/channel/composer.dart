@@ -53,6 +53,7 @@ import 'package:matterleast/ui/emoji_glyph.dart';
 import 'package:matterleast/ui/emoji_picker.dart';
 import 'package:matterleast/ui/message_display.dart';
 import 'package:matterleast/ui/person_tile.dart';
+import 'package:matterleast/ui/picture_decoding.dart';
 import 'package:matterleast/ui/post_files.dart';
 import 'package:matterleast/ui/sheet_header.dart';
 import 'package:matterleast/ui/tokens.dart';
@@ -376,17 +377,14 @@ class _ComposerFieldState extends ConsumerState<_ComposerField> {
       await _deletePicked(path);
       return;
     }
-    _picked.add(path);
-    unawaited(
-      ref
-          .read(_provider.notifier)
-          .attach(
-            open: () => Stream.value(bytes),
-            name: name,
-            size: bytes.length,
-            path: path,
-          ),
-    );
+    _picked[path] = ref
+        .read(_provider.notifier)
+        .attach(
+          open: () => Stream.value(bytes),
+          name: name,
+          size: bytes.length,
+          path: path,
+        );
   }
 
   static KeyEvent? _typedEvent;
@@ -486,14 +484,15 @@ class _ComposerFieldState extends ConsumerState<_ComposerField> {
     _text.removeListener(_typed);
     _text.dispose();
     if (widget.focusNode == null) _focus.dispose();
-    for (final path in _picked) {
-      unawaited(_deletePicked(path));
+    for (final MapEntry(key: path, value: upload) in _picked.entries) {
+      unawaited(upload.whenComplete(() => _deletePicked(path)));
     }
     super.dispose();
   }
 
-  /// Picker copies still shown as a preview; deleted when the composer goes.
-  final _picked = <String>{};
+  /// Picker copies still shown as a preview, with their upload; deleted when
+  /// the composer goes and the upload is over.
+  final _picked = <String, Future<void>>{};
 
   static Future<void> _deletePicked(String path) async =>
       LocalCopies.deletePicked(await LocalCopies.cacheDirectory(), path);
@@ -1125,19 +1124,17 @@ class _ComposerFieldState extends ConsumerState<_ComposerField> {
       final copy = f.file.path;
       // A copy with a preview stays until the composer goes, so the
       // thumbnail can still be read.
-      if (f.path != null) _picked.add(copy);
-      unawaited(
-        draft
-            .attach(
-              open: f.file.openRead,
-              name: f.name,
-              size: f.size,
-              path: f.path,
-            )
-            .whenComplete(() async {
-              if (f.path == null) await _deletePicked(copy);
-            }),
+      final upload = draft.attach(
+        open: f.file.openRead,
+        name: f.name,
+        size: f.size,
+        path: f.path,
       );
+      if (f.path != null) {
+        _picked[copy] = upload;
+      } else {
+        unawaited(upload.whenComplete(() => _deletePicked(copy)));
+      }
     }
   }
 
@@ -1652,7 +1649,7 @@ class _Picture extends StatelessWidget {
         url: url,
         file: PostFile.from(info),
         size: box.biggest,
-        decodeWidth: 264 / MediaQuery.devicePixelRatioOf(context),
+        decodeWidth: 264 / decodeRatio(context),
         loadNow: true,
       ),
     );

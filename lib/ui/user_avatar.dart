@@ -5,6 +5,8 @@ import 'package:matterleast/app/image_providers.dart';
 import 'package:matterleast/data/images/image_rules.dart';
 import 'package:matterleast/domain/quick_switch.dart';
 import 'package:matterleast/ui/initials_badge.dart';
+import 'package:matterleast/ui/picture_decoding.dart';
+import 'package:matterleast/ui/smooth_clip.dart';
 
 /// A person's round profile picture from their server, with their initials
 /// in the same circle until it arrives or when it can't be loaded.
@@ -48,21 +50,19 @@ class UserAvatar extends ConsumerWidget {
       if (icon == null) return badge;
       url = icon;
     } else {
-      url = serverUri(server, 'api/v4/users/$userId/image', {
-        '_': '${lastPictureUpdate ?? 0}',
-      });
+      url = userPictureUri(serverUrl, userId, lastPictureUpdate);
     }
-    final pixels = (size * MediaQuery.devicePixelRatioOf(context)).round();
-    return ClipOval(
+    return SmoothClip(
       child: SizedBox.square(
         dimension: size,
         child: Image(
-          image: ResizeImage(
+          image: smallPicture(
+            context,
             CachedNetworkImageProvider(
               url.toString(),
               cacheManager: caches.identity,
             ),
-            width: pixels,
+            size,
           ),
           fit: BoxFit.cover,
           gaplessPlayback: true,

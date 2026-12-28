@@ -45,7 +45,7 @@ Route<void> galleryRoute({
   required int initialIndex,
   required String heroPrefix,
   required String author,
-  required DateTime sentAt,
+  DateTime? sentAt,
   double? tileWidth,
   Map<String, Byline>? bylines,
   List<MediaAction> extras = const [],
@@ -80,7 +80,7 @@ class GalleryScreen extends ConsumerStatefulWidget {
     required this.initialIndex,
     required this.heroPrefix,
     required this.author,
-    required this.sentAt,
+    this.sentAt,
     this.tileWidth,
     this.bylines,
     this.extras = const [],
@@ -103,7 +103,9 @@ class GalleryScreen extends ConsumerStatefulWidget {
   final int initialIndex;
   final String heroPrefix;
   final String author;
-  final DateTime sentAt;
+
+  /// Null where nobody sent it, as for a profile picture.
+  final DateTime? sentAt;
 
   @override
   ConsumerState<GalleryScreen> createState() => _GalleryScreenState();
@@ -135,6 +137,10 @@ const _galleryKeys = <ShortcutActivator, Intent>{
     MediaAction.saveAs,
   ),
 };
+
+/// A picture fills the page, but a tiny one is not blown up further than
+/// this, where nothing but blur is left of it.
+const _mostEnlarged = 4.0;
 
 /// One wheel notch arrives as a burst of events; after a step the wheel
 /// must rest this long before it steps again.
@@ -235,6 +241,7 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen> {
     return CachedNetworkImageProvider(
       source.toString(),
       cacheManager: caches.media,
+      scale: 1 / _mostEnlarged,
     );
   }
 
@@ -488,11 +495,17 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen> {
                           visible: _bars && !_fullScreen,
                           title:
                               widget.bylines?[file.id]?.author ?? widget.author,
-                          subtitle: whenLabel(
-                            widget.bylines?[file.id]?.sentAt ?? widget.sentAt,
-                            ref.watch(todayProvider),
-                            use24: MediaQuery.alwaysUse24HourFormatOf(context),
-                          ),
+                          subtitle: switch (widget.bylines?[file.id]?.sentAt ??
+                              widget.sentAt) {
+                            final at? => whenLabel(
+                              at,
+                              ref.watch(todayProvider),
+                              use24: MediaQuery.alwaysUse24HourFormatOf(
+                                context,
+                              ),
+                            ),
+                            null => null,
+                          },
                           position: widget.files.length > 1
                               ? '${_index + 1} / ${widget.files.length}'
                               : null,
@@ -591,7 +604,7 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen> {
         );
       }
       final image = item.localPath != null
-          ? FileImage(File(item.localPath!))
+          ? FileImage(File(item.localPath!), scale: 1 / _mostEnlarged)
           : caches == null || downloads == null
           ? null
           : _imageFor(item, caches, downloads, proxy);
@@ -600,7 +613,7 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen> {
       }
       final picture = ExtendedImage(
         image: image,
-        fit: BoxFit.contain,
+        fit: BoxFit.scaleDown,
         handleLoadingProgress: true,
         loadStateChanged: (state) => _loadState(state, item, i),
         semanticLabel: item.name,
@@ -663,7 +676,7 @@ class _Bars extends StatelessWidget {
 
   final bool visible;
   final String title;
-  final String subtitle;
+  final String? subtitle;
   final String? position;
   final Widget menu;
 
@@ -697,14 +710,15 @@ class _Bars extends StatelessWidget {
                               color: Colors.white,
                             ),
                           ),
-                          Text(
-                            subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: text.bodySmall?.copyWith(
-                              color: Colors.white,
+                          if (subtitle case final subtitle?)
+                            Text(
+                              subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: text.bodySmall?.copyWith(
+                                color: Colors.white,
+                              ),
                             ),
-                          ),
                         ],
                       ),
                     ),
@@ -938,8 +952,8 @@ Size galleryFit(PostFile file, Size page) {
   final height = file.height ?? 0;
   if (width <= 0 || height <= 0) return page;
   return applyBoxFit(
-    BoxFit.contain,
-    Size(width.toDouble(), height.toDouble()),
+    BoxFit.scaleDown,
+    Size(width.toDouble(), height.toDouble()) * _mostEnlarged,
     page,
   ).destination;
 }

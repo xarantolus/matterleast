@@ -103,6 +103,15 @@ Uri? imageRequestUri(String url, Uri server, {required bool proxy}) {
   return serverUri(server, 'api/v4/image', {'url': resolved.toString()});
 }
 
+/// Pure: where a user's picture is; [update] is their `last_picture_update`,
+/// which makes each picture's address unique, so a cached one never goes
+/// stale.
+Uri userPictureUri(String serverUrl, String userId, int? update) => serverUri(
+  Uri.parse(serverUrl),
+  'api/v4/users/$userId/image',
+  {'_': '${update ?? 0}'},
+);
+
 /// What a message can pull over the network that a reader may hold back
 /// on mobile data.
 enum DataKind { image, gif, linkPicture }

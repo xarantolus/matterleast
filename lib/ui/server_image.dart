@@ -5,6 +5,7 @@ import 'package:matterleast/app/image_providers.dart';
 import 'package:matterleast/app/platform.dart';
 import 'package:matterleast/data/images/image_rules.dart';
 import 'package:matterleast/ui/clickable.dart';
+import 'package:matterleast/ui/picture_decoding.dart';
 import 'package:matterleast/ui/tokens.dart';
 
 /// An image in a message or link preview, in a box the caller sized
@@ -76,10 +77,8 @@ class _ServerImageState extends ConsumerState<ServerImage> {
       proxy: proxy,
     );
     if (url == null) return _unavailable;
-    final pixels =
-        ((widget.decodeWidth ?? widget.width) *
-                MediaQuery.devicePixelRatioOf(context))
-            .round();
+    final pixels = ((widget.decodeWidth ?? widget.width) * decodeRatio(context))
+        .round();
     final placeholder =
         widget.placeholder ?? _Box(width: widget.width, height: widget.height);
     return Image(

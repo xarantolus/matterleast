@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matterleast/app/image_providers.dart';
 import 'package:matterleast/data/images/image_rules.dart';
 import 'package:matterleast/ui/initials_badge.dart';
+import 'package:matterleast/ui/picture_decoding.dart';
+import 'package:matterleast/ui/smooth_clip.dart';
 
 /// A team's icon from its server in a rounded square, with the team's
 /// initials until it arrives, when it has none or when it can't be loaded.
@@ -38,29 +40,28 @@ class TeamIcon extends ConsumerWidget {
     final url = serverUri(Uri.parse(serverUrl), 'api/v4/teams/$teamId/image', {
       '_': '$update',
     });
-    final pixels = (size * MediaQuery.devicePixelRatioOf(context)).round();
-    final radius = BorderRadius.circular(size / 4);
     return Container(
       width: size,
       height: size,
       foregroundDecoration: selected
           ? BoxDecoration(
-              borderRadius: radius,
+              borderRadius: BorderRadius.circular(size / 4),
               border: Border.all(
                 color: Theme.of(context).colorScheme.primary,
                 width: 2.5,
               ),
             )
           : null,
-      child: ClipRRect(
-        borderRadius: radius,
+      child: SmoothClip(
+        radius: size / 4,
         child: Image(
-          image: ResizeImage(
+          image: smallPicture(
+            context,
             CachedNetworkImageProvider(
               url.toString(),
               cacheManager: caches.identity,
             ),
-            width: pixels,
+            size,
           ),
           fit: BoxFit.cover,
           gaplessPlayback: true,

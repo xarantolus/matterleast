@@ -41,6 +41,17 @@ class PostFile {
     );
   }
 
+  /// Someone's profile picture, at [url].
+  factory PostFile.profilePicture(Uri url, {required String name}) => PostFile(
+    id: '$url',
+    name: name,
+    mimeType: 'image/*',
+    // What the server makes of every picture it is given.
+    width: 128,
+    height: 128,
+    link: '$url',
+  );
+
   factory PostFile.from(api.FileInfo f) => PostFile(
     id: f.id ?? '',
     name: f.name ?? '',
@@ -65,7 +76,8 @@ class PostFile {
   /// A tiny JPEG the server makes of an image, to blur while it loads.
   final Uint8List? miniPreview;
 
-  /// Where an image from a message's text is; null for an uploaded file.
+  /// Where an image from a message's text or a profile picture is; null for
+  /// an uploaded file.
   final String? link;
 
   /// Where a picture still being written into a message is on this device.

@@ -1381,6 +1381,42 @@ class ServerStore {
     );
   });
 
+  /// Whether replies older than [page] are stored.
+  Future<bool> hasRepliesBefore(String rootId, api.PostList page) async {
+    final times = [
+      for (final p in (page.posts ?? const {}).values)
+        if (p.rootId == rootId) ?p.createAt?.millisecondsSinceEpoch,
+    ]..sort();
+    if (times.isEmpty) return false;
+    final older =
+        await (db.select(db.posts)
+              ..where(
+                (p) =>
+                    p.rootId.equals(rootId) &
+                    p.deleteAt.isNull() &
+                    p.createAt.isSmallerThanValue(times.first),
+              )
+              ..limit(1))
+            .get();
+    return older.isNotEmpty;
+  }
+
+  /// Changes to replies, deletions included. Only stored ones are changed:
+  /// a reply not loaded yet belongs to a stretch that isn't either.
+  Future<void> applyThreadUpdates(api.PostList updates) =>
+      db.transaction(() async {
+        final changed = updates.posts ?? const <String, api.Post>{};
+        final stored = await (db.select(
+          db.posts,
+        )..where((p) => p.id.isIn(changed.keys))).get();
+        await _upsertPosts([
+          for (final row in stored)
+            if (changed[row.id] case final p?
+                when p.createAt != null && p.channelId != null)
+              p,
+        ]);
+      });
+
   /// The create time of the newest message the server gave for a channel or
   /// thread: what a newest page asked for now is sure to cover.
   Future<DateTime?> newestServerPostAt({

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matterleast/app/image_providers.dart';
 import 'package:matterleast/data/images/image_rules.dart';
+import 'package:matterleast/ui/picture_decoding.dart';
 
 /// A server's custom emoji in a fixed square, so text around it never
 /// moves when the image arrives. Shows [fallback] (usually the literal
@@ -26,7 +27,6 @@ class CustomEmojiImage extends ConsumerWidget {
     final caches = ref.watch(serverImageCachesProvider(serverUrl)).value;
     if (caches == null) return SizedBox.square(dimension: size);
     final url = serverUri(Uri.parse(serverUrl), 'api/v4/emoji/$emojiId/image');
-    final pixels = (size * MediaQuery.devicePixelRatioOf(context)).round();
     // Sized by the Image itself rather than a box, so the fallback text
     // can take the room it needs. Its own layer, so each frame of an
     // animated emoji repaints only the emoji, not the message around it;
@@ -35,14 +35,13 @@ class CustomEmojiImage extends ConsumerWidget {
       image: true,
       child: RepaintBoundary(
         child: Image(
-          image: ResizeImage(
+          image: smallPicture(
+            context,
             CachedNetworkImageProvider(
               url.toString(),
               cacheManager: caches.identity,
             ),
-            width: pixels,
-            height: pixels,
-            policy: ResizeImagePolicy.fit,
+            size,
           ),
           width: size,
           height: size,
