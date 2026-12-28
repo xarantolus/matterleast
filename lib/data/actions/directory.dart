@@ -185,8 +185,6 @@ class Directory {
           body: api.ApiV4ChannelsSearchRequestBody(
             term: term,
             teamIds: [teamId],
-            public: true,
-            private: true,
           ),
         ),
       );
