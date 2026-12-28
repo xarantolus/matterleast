@@ -151,7 +151,7 @@ final class ComposerDraftProvider
   }
 }
 
-String _$composerDraftHash() => r'00dbd2041fb696b4e513790f33b55f38159e2fb8';
+String _$composerDraftHash() => r'd375927105044e236d8f734af82fd51f42615605';
 
 /// The composer of one conversation. Lives as long as the conversation is
 /// on screen, so rebuilds and the drawer keep what was typed; the draft
