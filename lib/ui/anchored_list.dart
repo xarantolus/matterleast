@@ -258,7 +258,7 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
         _anchor == oldNewest &&
         _scroll.hasClients &&
         _scroll.position.pixels <= pinTolerance;
-    final wasPinned = idle && (atBottom || (!_jumping && _isPinned(oldNewest)));
+    final wasPinned = idle && !_jumping && (atBottom || _isPinned(oldNewest));
     _indexRows();
     if (_pendingCentre case final key?
         when !oldIndex.containsKey(key) && _indexOf.containsKey(key)) {

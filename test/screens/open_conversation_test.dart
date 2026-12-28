@@ -442,7 +442,7 @@ void main() {
         await h.close(tester);
       });
 
-      for (final asked in [199, 220]) {
+      for (final asked in [199, 200, 220]) {
         testWidgets(
           'is shown when more arrived under the page, message $asked, '
           '$window',
