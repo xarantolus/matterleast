@@ -59,4 +59,4 @@ final class ImageClipboardProvider
   }
 }
 
-String _$imageClipboardHash() => r'86bcf8f8a3fbf3c321e94ce32fb73ac9db8f9875';
+String _$imageClipboardHash() => r'f124ad4f76030ab468fa8e2f3470e3731ee04ece';
