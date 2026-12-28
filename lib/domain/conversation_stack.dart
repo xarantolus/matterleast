@@ -31,18 +31,28 @@ sealed class StackStep with _$StackStep {
 /// Opened [fromOutside] the app, as from a notification, it keeps only the
 /// conversation itself or the thread's channel; anything else gives way, so
 /// Back leads to the list. [followed] from a link or a reference in what
-/// shows, it opens over the others, so Back returns to where the link was.
+/// shows, it opens over the others, even over the same conversation at
+/// another message, so Back returns to where the link was; only the very
+/// place that is open already is gone back to.
 StackStep stackStepFor(
   List<ConversationTarget> open,
   ConversationTarget target, {
   bool fromOutside = false,
   bool followed = false,
 }) {
+  if (followed && !fromOutside) {
+    final same = open.lastIndexWhere(
+      (o) =>
+          sameConversation(o, target) &&
+          o.highlightPostId == target.highlightPostId,
+    );
+    return same >= 0 ? StackStep.returnTo(same) : const StackStep.push();
+  }
   final step = _stepFor(open, target);
   if (fromOutside && (step is PushStep || step is ReplaceStep)) {
     return const StackStep.overList();
   }
-  return followed && step is ReplaceStep ? const StackStep.push() : step;
+  return step;
 }
 
 StackStep _stepFor(List<ConversationTarget> open, ConversationTarget target) {

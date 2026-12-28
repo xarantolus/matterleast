@@ -376,8 +376,18 @@ class Conversation extends _$Conversation {
   /// A message outside the stored newest messages: fetch the messages
   /// around it and move there.
   Future<void> _openHighlight() async {
-    final postId = state.highlightPostId;
-    if (postId == null) return;
+    if (state.highlightPostId case final postId?) await _openAround(postId);
+  }
+
+  /// Loads the messages around [postId] without highlighting it, for a
+  /// reader going back to it.
+  void loadPost(String postId) {
+    state = state.copyWith(highlightPostId: null, intent: OpenIntent.usual);
+    if (_session == null || _isThread) return;
+    unawaited(_openAround(postId));
+  }
+
+  Future<void> _openAround(String postId) async {
     var at = await ConversationViews(_session!.db).postCreatedAt(postId);
     if (rowKeyOf(state.rows, postId) != null) {
       // Newer messages arriving must not push it out of the window.

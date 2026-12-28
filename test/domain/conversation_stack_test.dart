@@ -157,22 +157,28 @@ void main() {
             const StackStep.push(),
           ),
           (
-            'a message in the same channel: shown in place',
+            'a message in the same channel: over it, so Back returns',
             [_channel('dm')],
+            _channel('dm', highlight: 'p1'),
+            const StackStep.push(),
+          ),
+          (
+            'the message a link opened before: back to it',
+            [_channel('dm', highlight: 'p1'), _channel('b')],
             _channel('dm', highlight: 'p1'),
             const StackStep.returnTo(0),
           ),
           (
-            'a channel open further down: back to it',
+            'a message of a channel open further down: over the link',
             [_channel('a'), _channel('b')],
             _channel('a', highlight: 'p1'),
-            const StackStep.returnTo(0),
+            const StackStep.push(),
           ),
           (
-            'a thread of the channel below: over the channel',
+            'a thread of a channel further down: over the link',
             [_channel('a'), _channel('b')],
             _thread('a', 'r1'),
-            const StackStep.pushOver(0),
+            const StackStep.push(),
           ),
         ];
     for (final (name, open, target, step) in cases) {

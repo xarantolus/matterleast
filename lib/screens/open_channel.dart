@@ -11,6 +11,7 @@ import 'package:matterleast/domain/panes.dart';
 import 'package:matterleast/domain/rail.dart';
 import 'package:matterleast/screens/channel/channel_screen.dart';
 import 'package:matterleast/screens/channel/conversation_controller.dart';
+import 'package:matterleast/screens/channel/reading_places.dart';
 import 'package:matterleast/screens/open_page.dart';
 import 'package:matterleast/screens/root/conversation_memory.dart';
 import 'package:matterleast/screens/root/open_history.dart';
@@ -69,7 +70,14 @@ Future<void> openConversation(
   } else {
     container.read(railSelectionProvider.notifier).select(place);
   }
-  if (recordHistory) {
+  final onScreen =
+      highlightPostId != null &&
+      _isOnScreen(container, (
+        url: url,
+        channelId: channelId,
+        rootId: rootId,
+      ), highlightPostId);
+  if (recordHistory && !onScreen) {
     container
         .read(openHistoryProvider)
         .push(
@@ -83,6 +91,7 @@ Future<void> openConversation(
               rootId: rootId,
             ),
             highlightPostId: highlightPostId,
+            followed: followed && !fromOutside,
           ),
         );
   }
@@ -143,6 +152,14 @@ Future<void> openConversation(
     for (final route in container.read(conversationRoutesProvider).live)
       if (route.navigator == navigator) route,
   ];
+  final onTop = open.lastOrNull;
+  if (onScreen &&
+      onTop != null &&
+      _showsPostOnly(target) &&
+      sameConversation(onTop.target, target)) {
+    _showPost(container, onTop.target, highlightPostId);
+    return onTop.popped;
+  }
   final step = stackStepFor(
     [for (final r in open) r.target],
     target,
@@ -194,6 +211,22 @@ void _railFollowsTop(ProviderContainer container, NavigatorState navigator) {
   final place = RailTarget(url: top.url, teamId: top.teamId);
   if (container.read(railSelectionProvider) == place) return;
   container.read(placeReconcilerProvider).selectKeepingOpen(place);
+}
+
+/// Whether the reader can see the message [postId] of [conversation], with
+/// no page over it.
+bool _isOnScreen(
+  ProviderContainer container,
+  ConversationKey conversation,
+  String postId,
+) {
+  final routes = container.read(conversationRoutesProvider);
+  final top = routes.stack.lastOrNull;
+  return !routes.modalOnTop &&
+      (top == null || top is ConversationRoute) &&
+      container.read(paneRoutesProvider).stack.isEmpty &&
+      (container.read(readingPlacesProvider).shows(conversation, postId) ??
+          false);
 }
 
 bool _showsPostOnly(ConversationTarget target) =>

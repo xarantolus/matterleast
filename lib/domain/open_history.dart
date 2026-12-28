@@ -4,6 +4,16 @@ import 'package:matterleast/domain/rail.dart';
 /// The message at the bottom of the screen and its bottom edge's offset.
 typedef ReadingAt = ({String postId, double offset});
 
+/// Where the channel beside a thread is read, null at the bottom.
+typedef BesideAt = ({ReadingAt? at});
+
+/// Where the reader is once the message asked for has left the screen;
+/// null while it still shows.
+typedef ReadPast = ReadingAt? Function(
+  SavedConversation conversation,
+  String postId,
+);
+
 /// A team-wide page that is a history entry of its own.
 enum PlaceView { threads, drafts, agents }
 
@@ -15,6 +25,8 @@ class Location {
     this.view,
     this.highlightPostId,
     this.at,
+    this.followed = false,
+    this.beside,
   });
 
   final RailTarget? place;
@@ -26,8 +38,14 @@ class Location {
   /// The message it was opened at; reopening shows it again.
   final String? highlightPostId;
 
-  /// Null at the bottom, or when [highlightPostId] says where to open.
+  /// Null at the bottom, or while [highlightPostId] says where to open.
   final ReadingAt? at;
+
+  /// Opened by a link in the conversation before it.
+  final bool followed;
+
+  /// Where the channel beside this thread was read; null when none was.
+  final BesideAt? beside;
 
   /// The same place, wherever the reader was in it.
   bool isSameSpot(Location other) {
@@ -44,18 +62,20 @@ class Location {
   /// Going here again right after [current] adds nothing.
   bool repeats(Location current) =>
       isSameSpot(current) &&
-      (highlightPostId == null || highlightPostId == current.highlightPostId);
+      (highlightPostId == null ||
+          (highlightPostId == current.highlightPostId && current.at == null));
 
-  /// This place at reading position [now]; one opened at a message keeps that.
-  Location readAt(ReadingAt? now) => highlightPostId != null
-      ? this
-      : Location(
-          place: place,
-          conversation: conversation,
-          view: view,
-          highlightPostId: highlightPostId,
-          at: now,
-        );
+  /// This place as it is read [now]; one opened at a message goes back to
+  /// that message unless the reader is [past] it.
+  Location readAs(Location now, {ReadingAt? past}) => Location(
+    place: place,
+    conversation: conversation,
+    view: view,
+    highlightPostId: highlightPostId,
+    at: highlightPostId == null ? now.at : past,
+    followed: followed,
+    beside: now.beside,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -64,11 +84,20 @@ class Location {
       other.conversation == conversation &&
       other.view == view &&
       other.highlightPostId == highlightPostId &&
-      other.at == at;
+      other.at == at &&
+      other.followed == followed &&
+      other.beside == beside;
 
   @override
-  int get hashCode =>
-      Object.hash(place, conversation, view, highlightPostId, at);
+  int get hashCode => Object.hash(
+    place,
+    conversation,
+    view,
+    highlightPostId,
+    at,
+    followed,
+    beside,
+  );
 }
 
 /// Whether [location]'s server is signed in, its team still there and its channel joined and open; an unasked server stays.
@@ -155,18 +184,33 @@ class OpenHistory<T> {
 }
 
 /// Records the reading position in the current entry when it is the same place.
-void noteReading(OpenHistory<Location> history, Location now) {
+void noteReading(
+  OpenHistory<Location> history,
+  Location now, {
+  ReadPast? past,
+}) {
   final current = history.current;
-  if (current != null && current.isSameSpot(now)) {
-    history.replaceCurrent(current.readAt(now.at));
-  }
+  if (current == null || !current.isSameSpot(now)) return;
+  final (conversation, asked) = (current.conversation, current.highlightPostId);
+  history.replaceCurrent(
+    current.readAs(
+      now,
+      past: conversation == null || asked == null
+          ? null
+          : past?.call(conversation, asked),
+    ),
+  );
 }
 
 /// Updates the current entry, or adds [now] when it is a new conversation or Home.
-void settleHistory(OpenHistory<Location> history, Location now) {
+void settleHistory(
+  OpenHistory<Location> history,
+  Location now, {
+  ReadPast? past,
+}) {
   final current = history.current;
   if (current != null && current.isSameSpot(now)) {
-    noteReading(history, now);
+    noteReading(history, now, past: past);
   } else if (now.conversation != null ||
       now.view != null ||
       now.place == null) {

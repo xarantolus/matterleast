@@ -118,6 +118,8 @@ class _ConversationViewState extends ConsumerState<ConversationView> {
         _list,
         postIdOf: _controller.postIdOfRow,
         rowOf: _controller.rowOfPost,
+        load: _controller.loadPost,
+        toBottom: () => _showLatest(_state),
       );
   }
 
@@ -144,7 +146,7 @@ class _ConversationViewState extends ConsumerState<ConversationView> {
     if (opened != null && opened.generation == state.generation) {
       return opened.anchor;
     }
-    final handed = opened == null ? _places.take(_key) : null;
+    final handed = _places.take(_key);
     final at =
         handed ??
         (state.intent == OpenIntent.bottom

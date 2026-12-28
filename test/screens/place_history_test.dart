@@ -261,6 +261,7 @@ void main() {
     String channel, {
     String? rootId,
     String? highlight,
+    bool followed = false,
   }) async {
     unawaited(
       openConversation(
@@ -271,8 +272,14 @@ void main() {
         teamId: teamId,
         rootId: rootId,
         highlightPostId: highlight,
+        followed: followed,
       ),
     );
+    await settle(tester);
+  }
+
+  Future<void> systemBack(WidgetTester tester) async {
+    await tester.binding.handlePopRoute();
     await settle(tester);
   }
 
@@ -523,6 +530,124 @@ void main() {
     });
   });
 
+  group('Back after a link on a phone', () {
+    testWidgets('to a message of the same channel returns to the link, then '
+        'to the list', (tester) async {
+      await start(tester);
+      await open(tester, urlA(), _xId);
+      await scrollUp(tester, 300);
+      final before = onScreen(tester, _xId);
+
+      await open(tester, urlA(), _xId, highlight: 'x3', followed: true);
+      expect(onScreen(tester, _xId), contains(3));
+      await systemBack(tester);
+      expect(shown(tester), ['A x']);
+      expectSameSpot(before, onScreen(tester, _xId));
+      await systemBack(tester);
+      expect(shown(tester), isEmpty);
+      await finish(tester);
+    });
+
+    testWidgets('a swipe goes back to the link too', (tester) async {
+      await start(tester);
+      await open(tester, urlA(), _xId);
+      await scrollUp(tester, 300);
+      final before = onScreen(tester, _xId);
+      await open(tester, urlA(), _xId, highlight: 'x3', followed: true);
+      await tester.fling(
+        find.byType(ChannelScreen).last,
+        const Offset(500, 0),
+        1500,
+      );
+      await settle(tester);
+      expect(shown(tester), ['A x']);
+      expectSameSpot(before, onScreen(tester, _xId));
+      await finish(tester);
+    });
+
+    testWidgets('a message already on screen is only lit up', (tester) async {
+      await start(tester);
+      await open(tester, urlA(), _xId);
+      final before = onScreen(tester, _xId);
+      await open(
+        tester,
+        urlA(),
+        _xId,
+        highlight: 'x${before.keys.last - 1}',
+        followed: true,
+      );
+      expect(shown(tester), ['A x']);
+      await systemBack(tester);
+      expect(shown(tester), isEmpty);
+      await finish(tester);
+    });
+
+    testWidgets('retraces links that lead back to a channel further down', (
+      tester,
+    ) async {
+      await start(tester);
+      await open(tester, urlA(), _xId);
+      await open(tester, urlA(), _zId, highlight: 'z10', followed: true);
+      await open(tester, urlA(), _xId, highlight: 'x3', followed: true);
+      expect(onScreen(tester, _xId), contains(3));
+      await systemBack(tester);
+      expect(onScreen(tester, _zId), contains(10));
+      await systemBack(tester);
+      expect(onScreen(tester, _xId), contains(40));
+      await systemBack(tester);
+      expect(shown(tester), isEmpty);
+      await finish(tester);
+    });
+
+    testWidgets('from a thread to its channel returns to the thread', (
+      tester,
+    ) async {
+      await start(tester);
+      await open(tester, urlA(), _xId);
+      await open(tester, urlA(), _xId, rootId: 'x5');
+      await open(tester, urlA(), _xId, highlight: 'x3', followed: true);
+      await systemBack(tester);
+      expect(shown(tester), contains('A x x5'));
+      await finish(tester);
+    });
+
+    testWidgets('on a wide screen returns to the link before it closes', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1000, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await start(tester, panes: true);
+      await open(tester, urlA(), _xId);
+      await scrollUp(tester, 300);
+      final before = onScreen(tester, _xId);
+      await open(tester, urlA(), _zId, highlight: 'z10', followed: true);
+      await systemBack(tester);
+      expect(shown(tester), ['A x']);
+      expectSameSpot(before, onScreen(tester, _xId));
+      await systemBack(tester);
+      expect(shown(tester), isEmpty);
+      await finish(tester);
+    });
+
+    testWidgets('turning the phone keeps the place the link led to', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(500, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await start(tester, panes: true);
+      await open(tester, urlA(), _xId);
+      await open(tester, urlA(), _xId, highlight: 'x3', followed: true);
+      final newest = onScreen(tester, _xId).keys.last;
+      tester.view.physicalSize = const Size(1000, 500);
+      await settle(tester);
+      expect(onScreen(tester, _xId), isNot(contains(40)));
+      expect(onScreen(tester, _xId), contains(newest - 1));
+      await finish(tester);
+    });
+  });
+
   group('panes follow the place', () {
     final desktop = TargetPlatformVariant.only(TargetPlatform.linux);
 
@@ -621,6 +746,65 @@ void main() {
       await settle(tester);
       expect(place(), a);
       expect(shown(tester), ['A x']);
+      await finish(tester);
+      await tester.pump(Duration.zero);
+    }, variant: desktop);
+
+    testWidgets('Back after a jump from the bottom of the same channel goes '
+        'to the bottom again', (tester) async {
+      await wide(tester);
+      await open(tester, urlA(), _xId);
+      await open(tester, urlA(), _xId, highlight: 'x3', followed: true);
+      expect(onScreen(tester, _xId), isNot(contains(40)));
+      await step(tester, forward: false);
+      expect(find.text(_text('x', 40, 'A')).hitTestable(), findsOneWidget);
+      await finish(tester);
+      await tester.pump(Duration.zero);
+    }, variant: desktop);
+
+    testWidgets('Back returns to where the reader got to after a jump', (
+      tester,
+    ) async {
+      await wide(tester);
+      await open(tester, urlA(), _xId, highlight: 'x3');
+      await scrollUp(tester, -700);
+      final before = onScreen(tester, _xId);
+      expect(before, isNot(contains(3)));
+      await open(tester, urlA(), _zId, followed: true);
+      await step(tester, forward: false);
+      expectSameSpot(before, onScreen(tester, _xId));
+      await finish(tester);
+      await tester.pump(Duration.zero);
+    }, variant: desktop);
+
+    testWidgets('Back after a link in the side thread to its channel moves '
+        'the channel back and keeps the thread', (tester) async {
+      await wide(tester);
+      await open(tester, urlA(), _xId);
+      await open(tester, urlA(), _xId, rootId: 'x35');
+      await open(tester, urlA(), _xId, highlight: 'x3', followed: true);
+      expect(shown(tester), hasLength(2));
+      expect(onScreen(tester, _xId), contains(3));
+      await step(tester, forward: false);
+      expect(shown(tester), hasLength(2));
+      expect(onScreen(tester, _xId), isNot(contains(3)));
+      await step(tester, forward: false);
+      expect(shown(tester), ['A x']);
+      await finish(tester);
+      await tester.pump(Duration.zero);
+    }, variant: desktop);
+
+    testWidgets('Back that closes the side thread leaves the channel where '
+        'it was scrolled to', (tester) async {
+      await wide(tester);
+      await open(tester, urlA(), _xId);
+      await scrollUp(tester, 200);
+      await open(tester, urlA(), _xId, rootId: 'x35');
+      await scrollUp(tester, 700);
+      final before = onScreen(tester, _xId);
+      await step(tester, forward: false);
+      expect(shown(tester), ['A x']);
+      expectSameSpot(before, onScreen(tester, _xId));
       await finish(tester);
       await tester.pump(Duration.zero);
     }, variant: desktop);

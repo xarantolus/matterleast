@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matterleast/domain/panes.dart';
 import 'package:matterleast/screens/channel/reading_places.dart';
 import 'package:matterleast/screens/open_channel.dart';
+import 'package:matterleast/screens/root/open_history.dart';
 import 'package:matterleast/screens/root/open_panes.dart';
 import 'package:matterleast/screens/root/resizable_panes.dart';
 import 'package:matterleast/ui/conversation_route.dart';
@@ -147,6 +148,8 @@ class _PaneLayoutState extends ConsumerState<PaneLayout> {
         final pane = _paneRoutes.navigator;
         if (contentOpen && pane != null) {
           unawaited(pane.maybePop());
+        } else if (cameByLink(ref.container)) {
+          unawaited(stepHistory(ref.container, forward: false));
         } else {
           notifier.back();
         }

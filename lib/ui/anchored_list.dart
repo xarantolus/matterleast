@@ -59,6 +59,9 @@ class AnchoredListController {
 
   bool get attached => _state != null;
 
+  /// Whether row [key] is on screen; null before the first layout.
+  bool? shows(Object key) => _state?._shows(key);
+
   void jumpToBottom() => _state?._jumpToBottom();
 
   Future<void> animateToBottom() async => _state?._animateToBottom();
@@ -136,6 +139,15 @@ const _pageOverlap = 24.0;
 const _pastOldest = Object();
 
 class _AnchoredListState<T> extends State<AnchoredList<T>> {
+  bool? _shows(Object key) {
+    final view = _lastView;
+    final newest = view?.newestVisible;
+    final oldest = view?.oldestVisible;
+    if (newest == null || oldest == null) return null;
+    final row = widget.rows.indexWhere((r) => widget.keyOf(r) == key);
+    return row >= newest && row <= oldest;
+  }
+
   static const pinTolerance = 48.0;
 
   late final ScrollController _scroll;
