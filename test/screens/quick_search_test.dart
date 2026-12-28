@@ -80,6 +80,36 @@ void main() {
     expect(opened, ['c2']);
   });
 
+  testWidgets('the highlight stays in view up, down and around the ends', (
+    tester,
+  ) async {
+    await show(tester, [
+      for (var i = 10; i < 70; i++) _channel('c$i', 'Boat $i'),
+    ]);
+    await type(tester, 'boat');
+    final list = tester.getRect(find.byType(ListView));
+
+    Future<void> press(LogicalKeyboardKey key, {int times = 1}) async {
+      for (var i = 0; i < times; i++) {
+        await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+        final row = tester.getRect(
+          find.byWidgetPredicate((w) => w is ListTile && w.selected),
+        );
+        expect(row.top, greaterThanOrEqualTo(list.top - 0.5));
+        expect(row.bottom, lessThanOrEqualTo(list.bottom + 0.5));
+      }
+    }
+
+    await press(LogicalKeyboardKey.arrowDown, times: 20);
+    // Moving back inside what is shown scrolls nothing.
+    final still = tester.getTopLeft(find.text('Boat 28'));
+    await press(LogicalKeyboardKey.arrowUp, times: 2);
+    expect(tester.getTopLeft(find.text('Boat 28')), still);
+    await press(LogicalKeyboardKey.arrowUp, times: 20);
+    await press(LogicalKeyboardKey.arrowDown, times: 3);
+  });
+
   testWidgets('the switcher has no row for searching messages', (tester) async {
     await show(tester, [_channel('c1', 'Boats')]);
     await type(tester, 'boat');

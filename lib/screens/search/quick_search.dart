@@ -20,6 +20,7 @@ import 'package:matterleast/screens/search/search_providers.dart';
 import 'package:matterleast/ui/confirm_dialog.dart';
 import 'package:matterleast/ui/custom_status_emoji.dart';
 import 'package:matterleast/ui/initials_badge.dart';
+import 'package:matterleast/ui/keep_in_view.dart';
 import 'package:matterleast/ui/pane_label.dart';
 import 'package:matterleast/ui/person_tile.dart';
 import 'package:matterleast/ui/presence_dot.dart';
@@ -271,6 +272,7 @@ class _QuickSearchViewState extends ConsumerState<QuickSearchView> {
   Timer? _debounce;
   int _highlight = 0;
   final _highlighted = GlobalKey();
+  final _list = ScrollController();
 
   @override
   void initState() {
@@ -282,6 +284,7 @@ class _QuickSearchViewState extends ConsumerState<QuickSearchView> {
   void dispose() {
     widget.controller.removeListener(_changed);
     _debounce?.cancel();
+    _list.dispose();
     super.dispose();
   }
 
@@ -344,12 +347,17 @@ class _QuickSearchViewState extends ConsumerState<QuickSearchView> {
     final count = _choices(_matches(term, ref.read)).length;
     setState(() => _highlight = movedHighlight(_highlight, step, count));
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final row = _highlighted.currentContext;
-      if (row != null && row.mounted) {
-        unawaited(
-          Scrollable.ensureVisible(row, alignmentPolicy: .keepVisibleAtEnd),
-        );
+      if (!mounted || !_list.hasClients) return;
+      if (_highlighted.currentContext case final row?) {
+        keepInView(row);
+        return;
       }
+      // Wrapped around to the other end, which isn't built from here.
+      final ends = _list.position;
+      _list.jumpTo(step < 0 ? ends.maxScrollExtent : ends.minScrollExtent);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_highlighted.currentContext case final row?) keepInView(row);
+      });
     });
   }
 
@@ -457,6 +465,7 @@ class _QuickSearchViewState extends ConsumerState<QuickSearchView> {
               selectedTileColor: scheme.secondaryContainer,
             ),
             child: ListView(
+              controller: _list,
               padding: EdgeInsets.only(bottom: bottom + Spacing.lg),
               children: [
                 for (final (i, item) in shown.indexed)

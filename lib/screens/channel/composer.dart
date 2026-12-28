@@ -51,6 +51,7 @@ import 'package:matterleast/ui/context_menu.dart';
 import 'package:matterleast/ui/density.dart';
 import 'package:matterleast/ui/emoji_glyph.dart';
 import 'package:matterleast/ui/emoji_picker.dart';
+import 'package:matterleast/ui/keep_in_view.dart';
 import 'package:matterleast/ui/message_display.dart';
 import 'package:matterleast/ui/person_tile.dart';
 import 'package:matterleast/ui/picture_decoding.dart';
@@ -1829,7 +1830,7 @@ class _KeepState extends State<_Keep> {
   void _show() {
     if (!widget.selected) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(Scrollable.ensureVisible(context));
+      if (mounted) keepInView(context);
     });
   }
 
