@@ -194,12 +194,12 @@ void _show(
   }
   final panes = container.read(openPanesProvider.notifier);
   final routes = container.read(conversationRoutesProvider).live;
-  if (!forward && (leaving?.followed ?? false) && routes.length > 1) {
+  if (!forward && leaving != null && routes.length > 1) {
     final below = conversationToSave(
       Panes.fromStack([routes[routes.length - 2].target]),
     );
     if (below != null && _keyOf(below) == _keyOf(conversation)) {
-      // The link opened over it, so it is still where it was.
+      // What is left opened over it, so it is still where it was.
       navigator.pop();
       return;
     }

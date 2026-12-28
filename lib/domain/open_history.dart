@@ -41,7 +41,7 @@ class Location {
   /// Null at the bottom, or while [highlightPostId] says where to open.
   final ReadingAt? at;
 
-  /// Opened by a link in the conversation before it.
+  /// Opened by a link in the conversation before it, or a jump within one.
   final bool followed;
 
   /// Where the channel beside this thread was read; null when none was.

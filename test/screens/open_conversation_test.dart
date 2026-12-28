@@ -237,13 +237,17 @@ void main() {
   }
 
   testWidgets('a message picked under a channel\'s info opens in that '
-      'channel, and one Back leads to the list', (tester) async {
+      'channel, and Back leads to where it was read, then to the list', (
+    tester,
+  ) async {
     await start(tester);
     await open(tester);
     await page(tester, 'Info');
     await page(tester, 'Pinned');
     await open(tester, highlight: 'old1');
     expect(find.text('Pinned'), findsNothing);
+    await back(tester);
+    expect(find.text('Info'), findsNothing);
     expect(conversations(), findsOneWidget);
     await back(tester);
     expect(conversations(), findsNothing);

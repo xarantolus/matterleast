@@ -15,8 +15,8 @@ sealed class StackStep with _$StackStep {
   /// asked for.
   const factory StackStep.returnTo(int index) = ReturnToStep;
 
-  /// The one at [index] is the thread's channel: go back to it and open the
-  /// thread over it.
+  /// The one at [index] is the thread's channel, or the conversation at
+  /// another message: go back to it and open the target over it.
   const factory StackStep.pushOver(int index) = PushOverStep;
 
   /// Other conversations are open: the lowest, at [index], gives way to it.
@@ -49,6 +49,14 @@ StackStep stackStepFor(
     return same >= 0 ? StackStep.returnTo(same) : const StackStep.push();
   }
   final step = _stepFor(open, target);
+  if (step is ReturnToStep && !fromOutside) {
+    // Picked in its search or pinned messages: Back returns to where the
+    // reader was.
+    final asked = target.highlightPostId;
+    if (asked != null && open[step.index].highlightPostId != asked) {
+      return StackStep.pushOver(step.index);
+    }
+  }
   if (fromOutside && (step is PushStep || step is ReplaceStep)) {
     return const StackStep.overList();
   }

@@ -33,19 +33,31 @@ void main() {
         (
           'the channel is open (under its info pages): back to it',
           [_channel('a')],
+          _channel('a'),
+          const StackStep.returnTo(0),
+        ),
+        (
+          'a message of the open channel: over it, so Back returns',
+          [_channel('a')],
+          _channel('a', highlight: 'p1'),
+          const StackStep.pushOver(0),
+        ),
+        (
+          'the message it is open at: back to it',
+          [_channel('a', highlight: 'p1')],
           _channel('a', highlight: 'p1'),
           const StackStep.returnTo(0),
         ),
         (
           'the channel is under its thread: back to the channel',
           [_channel('a'), _thread('a', 'r1')],
-          _channel('a', highlight: 'p1'),
+          _channel('a'),
           const StackStep.returnTo(0),
         ),
         (
           'the same thread is open: back to it',
           [_channel('a'), _thread('a', 'r1')],
-          _thread('a', 'r1', highlight: 'p2'),
+          _thread('a', 'r1'),
           const StackStep.returnTo(1),
         ),
         (

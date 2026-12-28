@@ -78,22 +78,26 @@ Future<void> openConversation(
         rootId: rootId,
       ), highlightPostId);
   if (recordHistory && !onScreen) {
-    container
-        .read(openHistoryProvider)
-        .push(
-          Location(
-            place: RailTarget(url: url, teamId: team),
-            conversation: SavedConversation(
-              url: url,
-              channelId: channelId,
-              title: title,
-              teamId: team,
-              rootId: rootId,
-            ),
-            highlightPostId: highlightPostId,
-            followed: followed && !fromOutside,
-          ),
-        );
+    final history = container.read(openHistoryProvider);
+    final conversation = SavedConversation(
+      url: url,
+      channelId: channelId,
+      title: title,
+      teamId: team,
+      rootId: rootId,
+    );
+    final within =
+        highlightPostId != null &&
+        (history.current?.isSameSpot(Location(conversation: conversation)) ??
+            false);
+    history.push(
+      Location(
+        place: place,
+        conversation: conversation,
+        highlightPostId: highlightPostId,
+        followed: !fromOutside && (followed || within),
+      ),
+    );
   }
   if (rootId == null) {
     final actions = container.read(channelActionsProvider(url).future);
