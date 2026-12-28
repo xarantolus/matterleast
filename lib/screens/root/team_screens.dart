@@ -15,6 +15,7 @@ import 'package:matterleast/screens/channel_list/category_menu.dart';
 import 'package:matterleast/screens/open_page.dart';
 import 'package:matterleast/screens/root/rail_switch.dart';
 import 'package:matterleast/screens/root/root_providers.dart';
+import 'package:matterleast/ui/bar_menu.dart';
 import 'package:matterleast/ui/confirm_dialog.dart';
 import 'package:matterleast/ui/content_page.dart';
 import 'package:matterleast/ui/empty_state.dart';
@@ -373,8 +374,10 @@ class TeamMenu extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final invite = ref.watch(teamInviteProvider(url, teamId)).value;
-    return MenuAnchor(
-      menuChildren: [
+    return BarMenu(
+      tooltip: 'Team',
+      icon: Icons.groups_outlined,
+      items: [
         if (teamHasUnread(ref, url, teamId))
           MenuItemButton(
             leadingIcon: const Icon(Icons.done_all),
@@ -417,12 +420,6 @@ class TeamMenu extends ConsumerWidget {
           child: Text('Leave $teamName'),
         ),
       ],
-      builder: (context, controller, _) => IconButton(
-        tooltip: 'Team',
-        icon: const Icon(Icons.groups_outlined),
-        onPressed: () =>
-            controller.isOpen ? controller.close() : controller.open(),
-      ),
     );
   }
 }
