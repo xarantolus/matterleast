@@ -52,7 +52,10 @@ class _Settings extends StatelessWidget {
       child: TextButton(
         onPressed: () => openPage(
           Navigator.of(context),
-          const ContentPage(title: Text('Display'), body: Text('Clock')),
+          const ContentPage(
+            title: Text('Display'),
+            body: Column(children: [Text('Clock'), TextField(autofocus: true)]),
+          ),
         ),
         child: const Text('Open display'),
       ),
