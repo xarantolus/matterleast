@@ -179,7 +179,7 @@ class Directory {
   }) => _search('channel-search:$teamId:$term:$archived', () async {
     List<api.Channel> found;
     try {
-      found = (await session.api.call(
+      found = await session.api.call(
         () => _client.channels.searchAllChannels(
           systemConsole: false,
           body: api.ApiV4ChannelsSearchRequestBody(
@@ -187,11 +187,9 @@ class Directory {
             teamIds: [teamId],
             public: true,
             private: true,
-            page: 0,
-            perPage: pageSize,
           ),
         ),
-      )).channels;
+      );
     } on ServerError catch (e) {
       if (!(e.isForbidden || e.isNotFound || e.statusCode == 501)) rethrow;
       found = await session.api.call(

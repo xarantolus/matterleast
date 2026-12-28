@@ -50,6 +50,12 @@ actions:
     update: {type: integer}
   - target: "$.paths['/api/v4/channels/search'].post.requestBody.content['application/json'].schema.properties.per_page"
     update: {type: integer}
+  # A paged object only with system_console=true, which the app never sends.
+  - target: "$.paths['/api/v4/channels/search'].post.responses['200'].content['application/json'].schema"
+    remove: true
+  - target: "$.paths['/api/v4/channels/search'].post.responses['200'].content['application/json']"
+    update:
+      schema: {type: array, items: {$ref: "#/components/schemas/Channel"}}
   - target: "$.paths['/api/v4/teams/search'].post.requestBody.content['application/json'].schema.properties.page"
     update: {type: integer}
   - target: "$.paths['/api/v4/teams/search'].post.requestBody.content['application/json'].schema.properties.per_page"

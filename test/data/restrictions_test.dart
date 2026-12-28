@@ -113,13 +113,10 @@ void main() {
     test('a search finds private channels the user may see', () async {
       await start(admin: true);
       server.handle = (r) => switch (r.path) {
-        '/api/v4/channels/search' => ok({
-          'channels': [
-            _channel(_publicId, 'O', 'quay'),
-            _channel(_privateId, 'P', 'vault'),
-          ],
-          'total_count': 2,
-        }),
+        '/api/v4/channels/search' => ok([
+          _channel(_publicId, 'O', 'quay'),
+          _channel(_privateId, 'P', 'vault'),
+        ]),
         _ => ok(const <Object?>[]),
       };
       final found = await directory.searchChannels(teamId, 'q');
@@ -129,9 +126,6 @@ void main() {
       );
       expect(sent.body['private'], isTrue);
       expect(sent.body['team_ids'], [teamId]);
-      // The server refuses these as text.
-      expect(sent.body['page'], 0);
-      expect(sent.body['per_page'], isA<int>());
     });
 
     for (final status in [403, 404, 501]) {
