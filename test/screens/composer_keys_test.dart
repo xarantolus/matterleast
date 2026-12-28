@@ -255,6 +255,8 @@ void main() {
       tester.state<NavigatorState>(find.byType(Navigator).first).pop();
       await settleApp(tester, servers: [server]);
       await tester.pumpWidget(const SizedBox());
+      // A file that failed keeps its composer until here.
+      await settleApp(tester, servers: [server]);
       await tester.runAsync(() async {
         await session.outbox.close();
         await session.connection.close();

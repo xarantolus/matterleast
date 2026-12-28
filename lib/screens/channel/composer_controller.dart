@@ -159,9 +159,10 @@ Stream<Draft?> storedDraft(
 
 /// The composer of one conversation. Lives as long as the conversation is
 /// on screen or a file isn't uploaded yet, so rebuilds and the drawer keep
-/// what was typed; the draft keeps it after that. With a [forward] link it writes the comment for
-/// forwarding that message instead: no draft, commands, files or typing
-/// signal, and sending posts the comment and the link.
+/// what was typed; the draft keeps it after that. With a [forward] link it
+/// writes the comment for forwarding that message instead: no draft,
+/// commands, files or typing signal, and sending posts the comment and the
+/// link.
 @riverpod
 class ComposerDraft extends _$ComposerDraft {
   var _teamId = '';
@@ -180,11 +181,21 @@ class ComposerDraft extends _$ComposerDraft {
     String rootId, {
     String forward = '',
   }) {
-    final actions = _actions;
-    ref.onDispose(() {
-      if (forward.isEmpty) {
-        unawaited(actions.then((a) => a.leaveDraft(channelId, rootId: rootId)));
+    if (forward.isEmpty) {
+      // Not on dispose, which waits for the files.
+      final actions = _actions;
+      ref.onCancel(() => _sendDraft(actions));
+    }
+    // Nothing one account wrote may be there for the next.
+    ref.listen(serverSessionProvider(url), (was, now) {
+      final before = was?.value;
+      final after = now.value;
+      if (before != null && after != null && !identical(before, after)) {
+        ref.invalidateSelf();
       }
+    });
+    ref.onDispose(() {
+      _unfinished = null;
       unawaited(_suggesting?.cancel());
       for (final u in _uploads.values) {
         u.cancel();
@@ -204,6 +215,9 @@ class ComposerDraft extends _$ComposerDraft {
     }
     return const ComposerValue();
   }
+
+  void _sendDraft(Future<ComposerActions> actions) =>
+      unawaited(actions.then((a) => a.leaveDraft(channelId, rootId: rootId)));
 
   Future<void> _restore() async =>
       _take(await (await _actions).loadDraft(channelId, rootId: rootId));
@@ -355,7 +369,10 @@ class ComposerDraft extends _$ComposerDraft {
     try {
       final info = await upload.done;
       _updateAttachment(clientId, (a) => a.copyWith(info: info, progress: 1));
-      if (ref.mounted) _saveDraft();
+      if (!ref.mounted) return;
+      final left = ref.isPaused;
+      _saveDraft();
+      if (left) _sendDraft(_actions);
     } on Cancelled {
       // Removed by the user; nothing to show.
     } on ApiError catch (e) {
