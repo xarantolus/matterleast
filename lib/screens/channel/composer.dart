@@ -1226,7 +1226,10 @@ class _ComposerFieldState extends ConsumerState<_ComposerField> {
         return;
       case SubmitDone():
     }
-    if (isDesktop && mounted) _focus.requestFocus();
+    // Back from the send button, but not from a form the command opened.
+    if (isDesktop && mounted && (_focus.enclosingScope?.hasFocus ?? false)) {
+      _focus.requestFocus();
+    }
   }
 }
 

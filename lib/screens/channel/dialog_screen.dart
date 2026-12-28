@@ -61,8 +61,7 @@ Future<void> _openOver(
   inbox.opened();
   return Navigator.of(context, rootNavigator: true)
       .push(
-        MaterialPageRoute<void>(
-          fullscreenDialog: true,
+        _FormRoute(
           builder: (_) => DialogScreen(
             url: url,
             dialog: dialog,
@@ -72,6 +71,14 @@ Future<void> _openOver(
         ),
       )
       .whenComplete(inbox.closed);
+}
+
+class _FormRoute extends MaterialPageRoute<void> {
+  _FormRoute({required super.builder}) : super(fullscreenDialog: true);
+
+  /// Lets Esc close it; the page covers its barrier.
+  @override
+  bool get barrierDismissible => isDesktop;
 }
 
 /// An integration's form: its fields, checked before sending, with the
