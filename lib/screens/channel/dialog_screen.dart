@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matterleast/api/api_error.dart';
 import 'package:matterleast/api/websocket/dialog.dart';
 import 'package:matterleast/app/composer_providers.dart';
+import 'package:matterleast/app/platform.dart';
 import 'package:matterleast/data/actions/composer_actions.dart';
 import 'package:matterleast/data/dialog_clock.dart';
 import 'package:matterleast/data/live/dialogs.dart';
@@ -60,8 +61,7 @@ Future<void> _openOver(
   inbox.opened();
   return Navigator.of(context, rootNavigator: true)
       .push(
-        MaterialPageRoute<void>(
-          fullscreenDialog: true,
+        _FormRoute(
           builder: (_) => DialogScreen(
             url: url,
             dialog: dialog,
@@ -71,6 +71,14 @@ Future<void> _openOver(
         ),
       )
       .whenComplete(inbox.closed);
+}
+
+class _FormRoute extends MaterialPageRoute<void> {
+  _FormRoute({required super.builder}) : super(fullscreenDialog: true);
+
+  /// Lets Esc close it; the page covers its barrier.
+  @override
+  bool get barrierDismissible => isDesktop;
 }
 
 /// An integration's form: its fields, checked before sending, with the
@@ -438,6 +446,7 @@ class _DialogScreenState extends ConsumerState<DialogScreen> {
         return TextFormField(
           initialValue: _values[e.name] as String? ?? '',
           onChanged: set,
+          autofocus: isDesktop && e == _form.elements.first,
           minLines: e.type == DialogElementType.textarea ? 3 : 1,
           maxLines: e.type == DialogElementType.textarea ? 8 : 1,
           maxLength: (e.maxLength ?? 0) > 0 ? e.maxLength : null,

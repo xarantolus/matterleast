@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:matterleast/api/api_error.dart';
 import 'package:matterleast/api/generated/export.dart' as api;
 import 'package:matterleast/api/json/agents.dart';
 import 'package:matterleast/api/server_api.dart';
@@ -18,6 +19,7 @@ import 'package:matterleast/data/sync/entry_sync.dart';
 import 'package:matterleast/data/sync/event_applier.dart';
 import 'package:matterleast/data/sync/inbox_sync.dart';
 import 'package:matterleast/data/sync/presence.dart';
+import 'package:matterleast/data/sync/read_reports.dart';
 import 'package:matterleast/data/sync/scheduled_sync.dart';
 import 'package:matterleast/data/sync/sync_runner.dart';
 import 'package:matterleast/data/users/user_loader.dart';
@@ -37,7 +39,7 @@ class ServerConnection {
     required this.users,
     required String? Function() token,
     Duration pingInterval = const Duration(seconds: 30),
-    Duration Function(int failCount) retryDelayOf = jitteredRetryDelay,
+    this.retryDelayOf = jitteredRetryDelay,
     this.catchUpLimit = const Duration(seconds: 20),
     Duration callsRefreshEvery = const Duration(minutes: 20),
     this.online,
@@ -83,6 +85,7 @@ class ServerConnection {
       dialogs: dialogs,
       drafts: drafts,
       scheduled: scheduled,
+      onMissed: _missed,
       onNotice: (message) {
         if (!_notices.isClosed) _notices.add(message);
       },
@@ -105,8 +108,10 @@ class ServerConnection {
       onResync: () {
         agents.reconnected();
         calls.reconnected();
+        _doubts++;
+        _failures = 0;
         if (_catchUp case final catchUp?) {
-          _catchUpFor(catchUp);
+          unawaited(_catchUpFor(catchUp));
           return;
         }
         _resyncing = true;
@@ -120,7 +125,7 @@ class ServerConnection {
         // down where REST works, once per outage.
         if (failCount != 3) return;
         if (_catchUp case final catchUp?) {
-          _catchUpFor(catchUp);
+          unawaited(_catchUpFor(catchUp));
         } else {
           refreshAll(quiet: true, light: _synced);
         }
@@ -129,11 +134,15 @@ class ServerConnection {
     online?.addListener(_networkChanged);
     server.reach.reachable.addListener(_reachChanged);
     socket.state.addListener(_updateLive);
+    socket.state.addListener(_scheduleRetry);
     server.reach.reachable.addListener(_updateLive);
   }
 
   /// False while the device has no network.
   final ValueListenable<bool>? online;
+
+  /// The wait before the socket's, or an owed refresh's, next attempt.
+  final Duration Function(int failCount) retryDelayOf;
 
   final ServerApi server;
   final ServerStore store;
@@ -201,6 +210,8 @@ class ServerConnection {
     _live.value = live;
     if (live) {
       presence.refresh();
+      // A resumed connection refreshes nothing, but the server answers again.
+      _reportReads();
     } else {
       presence.forget();
       typing.clear();
@@ -208,6 +219,55 @@ class ServerConnection {
   }
 
   Future<void> Function()? _catchUp;
+
+  /// Counts the reasons to doubt what is stored. A refresh settles those that
+  /// were there when it was asked for, since it started after them.
+  var _doubts = 0;
+  var _settled = 0;
+  var _failures = 0;
+  Timer? _retryTimer;
+
+  void _missed() {
+    _doubts++;
+    _scheduleRetry();
+  }
+
+  void _scheduleRetry() {
+    if (_retryTimer != null ||
+        _doubts == _settled ||
+        !_active ||
+        socket.state.value != SocketState.connected) {
+      return;
+    }
+    _retryTimer = Timer(retryDelayOf(++_failures), () {
+      _retryTimer = null;
+      if (_catchUp case final catchUp?) {
+        unawaited(_catchUpFor(catchUp));
+      } else {
+        unawaited(_refresh(quiet: true, light: _synced, retry: true));
+      }
+    });
+  }
+
+  void _cancelRetry() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+  }
+
+  void _settle(int asOf) {
+    if (asOf > _settled) _settled = asOf;
+    if (_doubts == _settled) _cancelRetry();
+  }
+
+  void _reportReads() => runner
+      .enqueue(
+        SyncJob(
+          key: 'read-reports',
+          visible: false,
+          run: ReadReports(server: server, store: store).flush,
+        ),
+      )
+      .ignore();
 
   /// The full refresh of this visit happened, so reconnects need less.
   var _synced = false;
@@ -227,8 +287,15 @@ class ServerConnection {
     socket.silent = true;
   }
 
-  void _catchUpFor(Future<void> Function() catchUp) =>
-      unawaited(catchUp().catchError((Object _) {}));
+  Future<void> _catchUpFor(Future<void> Function() catchUp) async {
+    final asOf = _doubts;
+    try {
+      await catchUp();
+      _settle(asOf);
+    } on Object catch (e) {
+      if (mayPass(e)) _scheduleRetry();
+    }
+  }
 
   Timer? _startTimer;
   Timer? _stopTimer;
@@ -240,7 +307,12 @@ class ServerConnection {
   /// user looks at).
   void foreground({Duration delay = Duration.zero}) {
     _stopTimer?.cancel();
-    if (_active) return;
+    if (_active) {
+      // The process may have been frozen longer than the grace period.
+      socket.checkAlive();
+      _scheduleRetry();
+      return;
+    }
     _startTimer?.cancel();
     _startTimer = Timer(delay, () {
       _active = true;
@@ -257,6 +329,7 @@ class ServerConnection {
 
   void background() {
     _setCatchingUp(value: false);
+    _cancelRetry();
     _startTimer?.cancel();
     _stopTimer?.cancel();
     _stopTimer = Timer(backgroundGrace, () => unawaited(_stop()));
@@ -282,7 +355,8 @@ class ServerConnection {
       default:
     }
     unawaited(
-      events.add(event).then((_) {
+      events.add(event).then((applied) {
+        if (!applied) return;
         // After the edit is stored, so the post's own text is there to show.
         if (event
             case PostEditedEvent(
@@ -300,6 +374,7 @@ class ServerConnection {
   }
 
   final _caughtUp = StreamController<void>.broadcast();
+  final _entered = StreamController<void>.broadcast();
   final _notices = StreamController<String>.broadcast();
 
   /// Messages from the server or a plugin to show the user, such as a
@@ -311,28 +386,53 @@ class ServerConnection {
   Stream<ServerEvent> get applied => _applied.stream;
 
   /// Fires once the entry data is current again after events may have been
-  /// missed; open conversations then fetch what they lack.
+  /// missed, or could not be fetched; open conversations then fetch what they
+  /// lack.
   Stream<void> get caughtUp => _caughtUp.stream;
+
+  /// As [caughtUp], but only when the entry data did arrive: for what takes
+  /// the stored messages as all there were.
+  Stream<void> get entered => _entered.stream;
 
   /// Events may have been missed: the entry data first, then Home's lists,
   /// which only a fresh fetch brings up to date, and open conversations.
   /// [quiet]: failures report, but nothing shows as refreshing. [light]:
   /// a reconnect during a visit that was synced already, so other teams and
   /// Home's lists are fetched only when counts changed or the outage was long.
-  void refreshAll({bool quiet = false, bool light = false}) => unawaited(
-    entry
-        .run(quiet: quiet, light: light)
-        .then((_) {
-          _synced = true;
-          _caughtUpNow();
-          // Direct messages it stored may name people not polled yet.
-          presence.refresh();
-          if (!_caughtUp.isClosed) _caughtUp.add(null);
-          if (light && _outage.elapsed < longOutage) return null;
-          return inbox.refresh(force: true, quiet: quiet);
-        })
-        .catchError((Object _) => _caughtUpNow()),
-  );
+  /// After lost events it is repeated until it succeeds.
+  void refreshAll({bool quiet = false, bool light = false}) =>
+      unawaited(_refresh(quiet: quiet, light: light));
+
+  Future<void> _refresh({
+    required bool quiet,
+    required bool light,
+    bool retry = false,
+  }) async {
+    final asOf = _doubts;
+    final rerun = asOf > _settled;
+    var entered = false;
+    try {
+      await entry.run(quiet: quiet, light: light, rerun: rerun);
+      entered = true;
+      _synced = true;
+      _caughtUpNow();
+      // Direct messages it stored may name people not polled yet.
+      presence.refresh();
+      if (!_caughtUp.isClosed) _caughtUp.add(null);
+      if (!_entered.isClosed) _entered.add(null);
+      await Future.wait([
+        entry.behind,
+        if (!light || _outage.elapsed >= longOutage)
+          inbox.refresh(force: true, quiet: quiet, rerun: rerun),
+      ]);
+      _settle(asOf);
+    } on Object catch (e) {
+      _caughtUpNow();
+      // Open conversations have their own requests, which may well succeed.
+      if (!entered && !retry && !_caughtUp.isClosed) _caughtUp.add(null);
+      if (mayPass(e)) _scheduleRetry();
+    }
+  }
 
   /// Open conversations take over showing their own catch-up from here.
   void _caughtUpNow() {
@@ -352,6 +452,7 @@ class ServerConnection {
   Future<void> _stop() async {
     _active = false;
     _synced = false;
+    _cancelRetry();
     presence.stop();
     await socket.stop();
   }
@@ -360,6 +461,7 @@ class ServerConnection {
     online?.removeListener(_networkChanged);
     server.reach.reachable.removeListener(_reachChanged);
     socket.state.removeListener(_updateLive);
+    socket.state.removeListener(_scheduleRetry);
     server.reach.reachable.removeListener(_updateLive);
     _startTimer?.cancel();
     _stopTimer?.cancel();
@@ -375,6 +477,7 @@ class ServerConnection {
     _live.dispose();
     _catchingUp.dispose();
     await _caughtUp.close();
+    await _entered.close();
     await _notices.close();
     await _applied.close();
   }

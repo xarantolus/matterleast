@@ -134,7 +134,6 @@ export 'models/api_v4_teams_team_id_invite_guests_email_request_body.dart';
 export 'models/get_api_v4_teams_invite_invite_id_response.dart';
 export 'models/property_values.dart';
 export 'models/api_v4_channels_request_body.dart';
-export 'models/post_api_v4_channels_search_response.dart';
 export 'models/api_v4_channels_search_request_body.dart';
 export 'models/api_v4_channels_group_search_request_body.dart';
 export 'models/api_v4_channels_channel_id_request_body.dart';

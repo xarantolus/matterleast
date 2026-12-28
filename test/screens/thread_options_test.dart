@@ -24,8 +24,30 @@ void main() {
           'status': 'OK',
         }),
         '/api/v4/users/me/teams/$teamId/threads' => ok({
-          'threads': <Object?>[],
-          'total': 0,
+          'threads': [
+            {
+              'id': 'old1',
+              'last_reply_at': DateTime.utc(
+                2026,
+                10,
+                25,
+                10,
+              ).millisecondsSinceEpoch,
+              'post': {
+                'id': 'old1',
+                'channel_id': channelId,
+                'user_id': 'someone',
+                'create_at': DateTime.utc(
+                  2026,
+                  10,
+                  25,
+                  9,
+                ).millisecondsSinceEpoch,
+                'message': 'morning',
+              },
+            },
+          ],
+          'total': 1,
           'total_unread_threads': 0,
           'total_unread_mentions': 0,
         }),

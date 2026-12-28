@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matterleast/api/generated/export.dart' as api;
@@ -81,6 +82,30 @@ void main() {
     await tester.tap(find.byTooltip('Team'));
     await h.settle(tester);
   }
+
+  testWidgets('Back closes the menu and stays in the app', (tester) async {
+    final left = <MethodCall>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'SystemNavigator.pop') left.add(call);
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await start(tester);
+    expect(find.text('Copy invite link'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await h.settle(tester);
+    expect(find.text('Copy invite link'), findsNothing);
+    expect(left, isEmpty);
+    await h.close(tester);
+  });
 
   testWidgets('people who may invite get the email form and send it', (
     tester,

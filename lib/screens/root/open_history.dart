@@ -26,9 +26,13 @@ part 'open_history.g.dart';
 OpenHistory<Location> openHistory(Ref ref) =>
     OpenHistory(repeats: (entry, current) => entry.repeats(current));
 
-/// The rail's place, the conversation on top and where it is read.
+/// The rail's place, the conversation on top and where it is read. A thread
+/// beside its channel is on top unless the history is at the channel, as
+/// after a link in the thread moved the channel.
 Location shownLocation(ProviderContainer container) {
-  final open = conversationToSave(
+  final beside = _channelBeside(container);
+  final current = container.read(openHistoryProvider).current?.conversation;
+  final onTop = conversationToSave(
     Panes.openNow(
       routes: [
         for (final r in container.read(conversationRoutesProvider).live)
@@ -37,18 +41,53 @@ Location shownLocation(ProviderContainer container) {
       panes: container.read(openPanesProvider),
     ),
   );
+  final channel = beside == null
+      ? null
+      : conversationToSave(Panes(channel: beside));
+  final open =
+      channel != null && current != null && _keyOf(current) == _keyOf(channel)
+      ? channel
+      : onTop;
   final place = container.read(railSelectionProvider);
   final view = _pageOver(container)?.view;
   if (view != null && open?.rootId == null) {
     return Location(place: place, view: view);
   }
+  final places = container.read(readingPlacesProvider);
   return Location(
     place: place,
     conversation: open,
-    at: open == null
+    at: open == null ? null : places.placeOf(_keyOf(open)),
+    beside: channel == null || open == channel
         ? null
-        : container.read(readingPlacesProvider).placeOf(_keyOf(open)),
+        : (at: places.placeOf(_keyOf(channel))),
   );
+}
+
+/// The channel shown beside its thread on a large window.
+ChannelTarget? _channelBeside(ProviderContainer container) {
+  final navigator = container.read(conversationRoutesProvider).navigator;
+  if (navigator == null) return null;
+  final shown = container
+      .read(openPanesProvider)
+      .shownIn(windowClassOf(MediaQuery.sizeOf(navigator.context).width));
+  return switch (shown) {
+    (main: final ChannelTarget channel, side: ThreadTarget()) => channel,
+    _ => null,
+  };
+}
+
+ReadPast _readPast(ProviderContainer container) =>
+    (conversation, postId) => container
+        .read(readingPlacesProvider)
+        .placePast(_keyOf(conversation), postId);
+
+/// Whether a link led to the conversation shown, so Back returns to the link.
+bool cameByLink(ProviderContainer container) {
+  final current = container.read(openHistoryProvider).current;
+  return current != null &&
+      current.followed &&
+      current.isSameSpot(shownLocation(container));
 }
 
 /// The content page over the conversations, if one is.
@@ -66,6 +105,7 @@ ConversationKey _keyOf(SavedConversation c) =>
 void settleLocation(ProviderContainer container) => settleHistory(
   container.read(openHistoryProvider),
   shownLocation(container),
+  past: _readPast(container),
 );
 
 /// Goes one entry back or forward through the normal open path.
@@ -83,7 +123,7 @@ Future<void> stepHistory(
   }
   final history = container.read(openHistoryProvider);
   final shown = shownLocation(container);
-  noteReading(history, shown);
+  noteReading(history, shown, past: _readPast(container));
   final page = _pageOver(container);
   final move = historyMove(
     forward: forward,
@@ -114,12 +154,20 @@ Future<void> stepHistory(
     bool exists(Location e) =>
         locationExists(e, signedIn: signedIn, channels: channels, teams: teams);
     final current = history.current;
+    final leaving = move == HistoryMove.step ? current : null;
     final entry =
         move == HistoryMove.reopenCurrent && current != null && exists(current)
         ? current
         : history.step(forward: forward, exists: exists);
     if (entry == null || !navigator.mounted) return;
-    _show(container, navigator, entry);
+    _show(
+      container,
+      navigator,
+      entry,
+      shown: shown,
+      leaving: leaving,
+      forward: forward,
+    );
   } finally {
     _stepping = false;
   }
@@ -130,8 +178,11 @@ var _stepping = false;
 void _show(
   ProviderContainer container,
   NavigatorState navigator,
-  Location entry,
-) {
+  Location entry, {
+  required Location shown,
+  required Location? leaving,
+  required bool forward,
+}) {
   final conversation = entry.conversation;
   if (conversation == null) {
     container.read(railSelectionProvider.notifier).select(entry.place);
@@ -141,9 +192,49 @@ void _show(
     }
     return;
   }
+  final panes = container.read(openPanesProvider.notifier);
+  final routes = container.read(conversationRoutesProvider).live;
+  if (!forward && leaving != null && routes.length > 1) {
+    final below = conversationToSave(
+      Panes.fromStack([routes[routes.length - 2].target]),
+    );
+    if (below != null && _keyOf(below) == _keyOf(conversation)) {
+      // What is left opened over it, so it is still where it was.
+      navigator.pop();
+      return;
+    }
+  }
+  final beside = _channelBeside(container);
+  if (!forward &&
+      beside != null &&
+      shown.conversation?.rootId != null &&
+      _keyOf(conversation) ==
+          _keyOf(conversationToSave(Panes(channel: beside))!)) {
+    // Only the thread closes; the channel stays as the reader has it.
+    panes.closeThread();
+    return;
+  }
+  final places = container.read(readingPlacesProvider);
   final at = entry.at;
-  if (entry.highlightPostId == null && at != null) {
-    container.read(readingPlacesProvider).restore(_keyOf(conversation), at);
+  final asked = at == null ? entry.highlightPostId : null;
+  if (at != null) {
+    places.restore(_keyOf(conversation), at);
+  } else if (asked == null && entry.isSameSpot(shown)) {
+    places.toBottom(_keyOf(conversation));
+  }
+  if (entry.beside case (at: final was)) {
+    final channel = (
+      url: conversation.url,
+      channelId: conversation.channelId,
+      rootId: null,
+    );
+    final moved = shown.conversation;
+    if (moved == null || _keyOf(moved) != channel) {
+      if (was != null && beside == null) places.restore(channel, was);
+    } else if (!forward && leaving?.highlightPostId != null) {
+      // Undoes the jump in the channel that kept the thread beside it.
+      was == null ? places.toBottom(channel) : places.restore(channel, was);
+    }
   }
   unawaited(
     openConversation(
@@ -153,14 +244,12 @@ void _show(
       title: conversation.title,
       teamId: conversation.teamId,
       rootId: conversation.rootId,
-      highlightPostId: entry.highlightPostId,
+      highlightPostId: asked,
       recordHistory: false,
     ),
   );
   // Back to a channel closes the thread the panes kept.
-  if (conversation.rootId == null) {
-    container.read(openPanesProvider.notifier).closeThread();
-  }
+  if (conversation.rootId == null && !forward) panes.closeThread();
 }
 
 Future<void> _showView(

@@ -15,7 +15,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$PostRange {
 
- DateTime get earliest; DateTime get latest; bool get reachesStart;
+ DateTime get earliest; DateTime get latest; DateTime? get confirmed; bool get reachesStart;
 /// Create a copy of PostRange
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -27,20 +27,20 @@ $PostRangeCopyWith<PostRange> get copyWith => _$PostRangeCopyWithImpl<PostRange>
 @override
 bool operator ==(Object other) {
   final _this = this as PostRange;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is PostRange&&(identical(other.earliest, _this.earliest) || other.earliest == _this.earliest)&&(identical(other.latest, _this.latest) || other.latest == _this.latest)&&(identical(other.reachesStart, _this.reachesStart) || other.reachesStart == _this.reachesStart));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is PostRange&&(identical(other.earliest, _this.earliest) || other.earliest == _this.earliest)&&(identical(other.latest, _this.latest) || other.latest == _this.latest)&&(identical(other.confirmed, _this.confirmed) || other.confirmed == _this.confirmed)&&(identical(other.reachesStart, _this.reachesStart) || other.reachesStart == _this.reachesStart));
 }
 
 
 @override
 int get hashCode {
   final _this = this as PostRange;
-  return Object.hash(runtimeType,_this.earliest,_this.latest,_this.reachesStart);
+  return Object.hash(runtimeType,_this.earliest,_this.latest,_this.confirmed,_this.reachesStart);
 }
 
 @override
 String toString() {
   final _this = this as PostRange;
-  return 'PostRange(earliest: ${_this.earliest}, latest: ${_this.latest}, reachesStart: ${_this.reachesStart})';
+  return 'PostRange(earliest: ${_this.earliest}, latest: ${_this.latest}, confirmed: ${_this.confirmed}, reachesStart: ${_this.reachesStart})';
 }
 
 
@@ -51,7 +51,7 @@ abstract mixin class $PostRangeCopyWith<$Res>  {
   factory $PostRangeCopyWith(PostRange value, $Res Function(PostRange) _then) = _$PostRangeCopyWithImpl;
 @useResult
 $Res call({
- DateTime earliest, DateTime latest, bool reachesStart
+ DateTime earliest, DateTime latest, DateTime? confirmed, bool reachesStart
 });
 
 
@@ -68,11 +68,12 @@ class _$PostRangeCopyWithImpl<$Res>
 
 /// Create a copy of PostRange
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? earliest = null,Object? latest = null,Object? reachesStart = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? earliest = null,Object? latest = null,Object? confirmed = freezed,Object? reachesStart = null,}) {
   return _then(PostRange(
 earliest: null == earliest ? _self.earliest : earliest // ignore: cast_nullable_to_non_nullable
 as DateTime,latest: null == latest ? _self.latest : latest // ignore: cast_nullable_to_non_nullable
-as DateTime,reachesStart: null == reachesStart ? _self.reachesStart : reachesStart // ignore: cast_nullable_to_non_nullable
+as DateTime,confirmed: freezed == confirmed ? _self.confirmed : confirmed // ignore: cast_nullable_to_non_nullable
+as DateTime?,reachesStart: null == reachesStart ? _self.reachesStart : reachesStart // ignore: cast_nullable_to_non_nullable
 as bool,
   ));
 }
@@ -158,10 +159,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( DateTime earliest,  DateTime latest,  bool reachesStart)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( DateTime earliest,  DateTime latest,  DateTime? confirmed,  bool reachesStart)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _PostRange() when $default != null:
-return $default(_that.earliest,_that.latest,_that.reachesStart);case _:
+return $default(_that.earliest,_that.latest,_that.confirmed,_that.reachesStart);case _:
   return orElse();
 
 }
@@ -179,10 +180,10 @@ return $default(_that.earliest,_that.latest,_that.reachesStart);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( DateTime earliest,  DateTime latest,  bool reachesStart)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( DateTime earliest,  DateTime latest,  DateTime? confirmed,  bool reachesStart)  $default,) {final _that = this;
 switch (_that) {
 case _PostRange():
-return $default(_that.earliest,_that.latest,_that.reachesStart);case _:
+return $default(_that.earliest,_that.latest,_that.confirmed,_that.reachesStart);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -199,10 +200,10 @@ return $default(_that.earliest,_that.latest,_that.reachesStart);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( DateTime earliest,  DateTime latest,  bool reachesStart)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( DateTime earliest,  DateTime latest,  DateTime? confirmed,  bool reachesStart)?  $default,) {final _that = this;
 switch (_that) {
 case _PostRange() when $default != null:
-return $default(_that.earliest,_that.latest,_that.reachesStart);case _:
+return $default(_that.earliest,_that.latest,_that.confirmed,_that.reachesStart);case _:
   return null;
 
 }
@@ -214,11 +215,12 @@ return $default(_that.earliest,_that.latest,_that.reachesStart);case _:
 
 
 class _PostRange extends PostRange {
-  const _PostRange({required this.earliest, required this.latest, this.reachesStart = false}): super._();
+  const _PostRange({required this.earliest, required this.latest, this.confirmed, this.reachesStart = false}): super._();
   
 
 @override final  DateTime earliest;
 @override final  DateTime latest;
+@override final  DateTime? confirmed;
 @override@JsonKey() final  bool reachesStart;
 
 /// Create a copy of PostRange
@@ -231,18 +233,18 @@ _$PostRangeCopyWith<_PostRange> get copyWith => __$PostRangeCopyWithImpl<_PostRa
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PostRange&&(identical(other.earliest, earliest) || other.earliest == earliest)&&(identical(other.latest, latest) || other.latest == latest)&&(identical(other.reachesStart, reachesStart) || other.reachesStart == reachesStart));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PostRange&&(identical(other.earliest, earliest) || other.earliest == earliest)&&(identical(other.latest, latest) || other.latest == latest)&&(identical(other.confirmed, confirmed) || other.confirmed == confirmed)&&(identical(other.reachesStart, reachesStart) || other.reachesStart == reachesStart));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,earliest,latest,reachesStart);
+    return Object.hash(runtimeType,earliest,latest,confirmed,reachesStart);
 }
 
 @override
 String toString() {
-    return 'PostRange(earliest: $earliest, latest: $latest, reachesStart: $reachesStart)';
+    return 'PostRange(earliest: $earliest, latest: $latest, confirmed: $confirmed, reachesStart: $reachesStart)';
 }
 
 
@@ -253,7 +255,7 @@ abstract mixin class _$PostRangeCopyWith<$Res> implements $PostRangeCopyWith<$Re
   factory _$PostRangeCopyWith(_PostRange value, $Res Function(_PostRange) _then) = __$PostRangeCopyWithImpl;
 @override @useResult
 $Res call({
- DateTime earliest, DateTime latest, bool reachesStart
+ DateTime earliest, DateTime latest, DateTime? confirmed, bool reachesStart
 });
 
 
@@ -270,11 +272,12 @@ class __$PostRangeCopyWithImpl<$Res>
 
 /// Create a copy of PostRange
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? earliest = null,Object? latest = null,Object? reachesStart = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? earliest = null,Object? latest = null,Object? confirmed = freezed,Object? reachesStart = null,}) {
   return _then(_PostRange(
 earliest: null == earliest ? _self.earliest : earliest // ignore: cast_nullable_to_non_nullable
 as DateTime,latest: null == latest ? _self.latest : latest // ignore: cast_nullable_to_non_nullable
-as DateTime,reachesStart: null == reachesStart ? _self.reachesStart : reachesStart // ignore: cast_nullable_to_non_nullable
+as DateTime,confirmed: freezed == confirmed ? _self.confirmed : confirmed // ignore: cast_nullable_to_non_nullable
+as DateTime?,reachesStart: null == reachesStart ? _self.reachesStart : reachesStart // ignore: cast_nullable_to_non_nullable
 as bool,
   ));
 }

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matterleast/ui/content_page.dart';
+import 'package:matterleast/ui/narrow_page.dart';
 import 'package:matterleast/ui/slide_route.dart';
 
 import '../support/pump_app.dart';
@@ -100,6 +101,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Threads'), findsNothing);
     expect(find.text('List'), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  testWidgets('on desktop Esc closes a form while a field has the keyboard', (
+    tester,
+  ) async {
+    await pumpApp(tester, const Text('List'));
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    unawaited(
+      navigator.push(
+        SlideRoute<void>.page(
+          builder: (_) => const Scaffold(
+            body: NarrowPage(
+              children: [Text('Add a server'), TextField(autofocus: true)],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Add a server'), findsNothing);
   }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 
   testWidgets('on a phone Esc leaves the page open', (tester) async {

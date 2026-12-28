@@ -45,6 +45,10 @@ abstract final class SyncKeys {
   static String bookmarksSince(String channelId) =>
       'bookmarks_since:$channelId';
 
+  /// Reads the server hasn't confirmed, by channel and by thread root.
+  static const channelRead = 'read_report:channel:';
+  static const threadRead = 'read_report:thread:';
+
   /// The channel the user last opened in a team.
   static String lastChannel(String teamId) => 'last_channel:$teamId';
 
@@ -109,7 +113,7 @@ class ServerDatabase extends _$ServerDatabase {
       );
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -143,6 +147,9 @@ class ServerDatabase extends _$ServerDatabase {
       },
       from7To8: (m, schema) async {
         await m.addColumn(schema.channels, schema.channels.bannerInfo);
+      },
+      from8To9: (m, schema) async {
+        await m.addColumn(schema.postRanges, schema.postRanges.confirmed);
       },
     ),
   );

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:matterleast/app/platform.dart';
 import 'package:matterleast/app/providers.dart';
 import 'package:matterleast/domain/paged_search.dart';
 import 'package:matterleast/domain/quick_switch.dart';
@@ -163,6 +164,7 @@ class _BrowseChannelsScreenState extends ConsumerState<BrowseChannelsScreen> {
                 0,
               ),
               child: SearchBar(
+                autoFocus: isDesktop,
                 hintText: 'Search channels',
                 leading: const Icon(Icons.search),
                 elevation: const WidgetStatePropertyAll(0),

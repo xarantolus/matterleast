@@ -59,6 +59,9 @@ class AnchoredListController {
 
   bool get attached => _state != null;
 
+  /// Whether row [key] is on screen; null before the first layout.
+  bool? shows(Object key) => _state?._shows(key);
+
   void jumpToBottom() => _state?._jumpToBottom();
 
   Future<void> animateToBottom() async => _state?._animateToBottom();
@@ -67,7 +70,7 @@ class AnchoredListController {
   void jumpTo(Object key, {required double offset}) =>
       _state?._jumpTo(key, offset);
 
-  /// Centres row [key] once it is laid out.
+  /// Centres row [key] once it is laid out, or once the list has it.
   void centre(Object key) => _state?._centre(key);
 
   /// Scrolls a page towards the older rows, or the newer ones.
@@ -136,6 +139,15 @@ const _pageOverlap = 24.0;
 const _pastOldest = Object();
 
 class _AnchoredListState<T> extends State<AnchoredList<T>> {
+  bool? _shows(Object key) {
+    final view = _lastView;
+    final newest = view?.newestVisible;
+    final oldest = view?.oldestVisible;
+    if (newest == null || oldest == null) return null;
+    final row = widget.rows.indexWhere((r) => widget.keyOf(r) == key);
+    return row >= newest && row <= oldest;
+  }
+
   static const pinTolerance = 48.0;
 
   late final ScrollController _scroll;
@@ -208,6 +220,10 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
   var _indexOf = <Object, int>{};
   Object? _anchor;
   Object? _pendingCentre;
+
+  /// A jump was made that isn't laid out yet: the rows still measure as they
+  /// did before it.
+  var _jumping = false;
   AnchoredListView? _lastView;
 
   /// The reader is scrolling, by a drag or the fling after it.
@@ -254,8 +270,13 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
         _anchor == oldNewest &&
         _scroll.hasClients &&
         _scroll.position.pixels <= pinTolerance;
-    final wasPinned = idle && (atBottom || _isPinned(oldNewest));
+    final wasPinned = idle && !_jumping && (atBottom || _isPinned(oldNewest));
     _indexRows();
+    if (_pendingCentre case final key?
+        when !oldIndex.containsKey(key) && _indexOf.containsKey(key)) {
+      _centre(key);
+      return;
+    }
     final newest = _newestKey;
     if (_anchor == null || (wasPinned && newest != oldNewest)) {
       // A new row entered at the bottom under a reader who is there: it
@@ -267,6 +288,8 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
       _anchor = newest;
     } else if (_anchor != _pastOldest && !_indexOf.containsKey(_anchor)) {
       _anchor = _survivor(old.rows, old.keyOf, oldIndex);
+    } else if (_jumping) {
+      // The row jumped to is the anchor and stays where the jump put it.
     } else if (_keptRow(old.rows.map(old.keyOf).toList(), oldIndex)
         case final kept?) {
       _keepBottomOf(kept);
@@ -610,6 +633,7 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
       _pendingCentre = null;
     });
     _setPixels(-offset);
+    _jumping = true;
     WidgetsBinding.instance.addPostFrameCallback((_) => _settle());
   }
 
@@ -617,6 +641,7 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
   /// content (the end of that correction re-anchors), else re-anchor now
   /// so the reader counts as at the bottom when they are.
   void _settle() {
+    _jumping = false;
     if (!mounted || !_scroll.hasClients) return;
     final p = _scroll.position;
     if (!p.hasContentDimensions) return;
@@ -639,7 +664,10 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
   }
 
   void _centre(Object key) {
-    if (!_indexOf.containsKey(key)) return;
+    if (!_indexOf.containsKey(key)) {
+      _pendingCentre = key;
+      return;
+    }
     _jumpToFraction(key, 0.5);
     _pendingCentre = key;
     WidgetsBinding.instance.addPostFrameCallback((_) => _finishCentre());
@@ -672,7 +700,10 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
     if (n is ScrollUpdateNotification) _intended = true;
     if (n is ScrollStartNotification) {
       _dragging = n.dragDetails != null;
-      if (_dragging) widget.onDragStart?.call();
+      if (_dragging) {
+        _pendingCentre = null;
+        widget.onDragStart?.call();
+      }
     }
     if (n is ScrollEndNotification) {
       _dragging = false;

@@ -11,6 +11,7 @@ import 'package:matterleast/domain/panes.dart';
 import 'package:matterleast/domain/rail.dart';
 import 'package:matterleast/screens/channel/channel_screen.dart';
 import 'package:matterleast/screens/channel/conversation_controller.dart';
+import 'package:matterleast/screens/channel/reading_places.dart';
 import 'package:matterleast/screens/open_page.dart';
 import 'package:matterleast/screens/root/conversation_memory.dart';
 import 'package:matterleast/screens/root/open_history.dart';
@@ -69,22 +70,34 @@ Future<void> openConversation(
   } else {
     container.read(railSelectionProvider.notifier).select(place);
   }
-  if (recordHistory) {
-    container
-        .read(openHistoryProvider)
-        .push(
-          Location(
-            place: RailTarget(url: url, teamId: team),
-            conversation: SavedConversation(
-              url: url,
-              channelId: channelId,
-              title: title,
-              teamId: team,
-              rootId: rootId,
-            ),
-            highlightPostId: highlightPostId,
-          ),
-        );
+  final onScreen =
+      highlightPostId != null &&
+      _isOnScreen(container, (
+        url: url,
+        channelId: channelId,
+        rootId: rootId,
+      ), highlightPostId);
+  if (recordHistory && !onScreen) {
+    final history = container.read(openHistoryProvider);
+    final conversation = SavedConversation(
+      url: url,
+      channelId: channelId,
+      title: title,
+      teamId: team,
+      rootId: rootId,
+    );
+    final within =
+        highlightPostId != null &&
+        (history.current?.isSameSpot(Location(conversation: conversation)) ??
+            false);
+    history.push(
+      Location(
+        place: place,
+        conversation: conversation,
+        highlightPostId: highlightPostId,
+        followed: !fromOutside && (followed || within),
+      ),
+    );
   }
   if (rootId == null) {
     final actions = container.read(channelActionsProvider(url).future);
@@ -123,21 +136,34 @@ Future<void> openConversation(
       }
       navigator.popUntil((route) => route.isFirst);
     }
+    final visible = container.read(openPanesProvider).shownIn(windowClass);
     final shown = [
-      ?container.read(openPanesProvider).channel,
-      ?container.read(openPanesProvider).thread,
+      ?visible.main,
+      ?visible.side,
     ].where((t) => sameConversation(t, target)).firstOrNull;
     if (shown != null && _showsPostOnly(target)) {
       _showPost(container, shown, target.highlightPostId!);
       return;
     }
-    container.read(openPanesProvider.notifier).open(target);
+    final panes = container.read(openPanesProvider.notifier);
+    // Without a thread pane, a thread kept beside the channel would hide it.
+    target is ChannelTarget && !windowClass.showsThreadPane
+        ? panes.set(Panes(channel: target))
+        : panes.open(target);
     return;
   }
   final open = [
     for (final route in container.read(conversationRoutesProvider).live)
       if (route.navigator == navigator) route,
   ];
+  final onTop = open.lastOrNull;
+  if (onScreen &&
+      onTop != null &&
+      _showsPostOnly(target) &&
+      sameConversation(onTop.target, target)) {
+    _showPost(container, onTop.target, highlightPostId);
+    return onTop.popped;
+  }
   final step = stackStepFor(
     [for (final r in open) r.target],
     target,
@@ -190,6 +216,30 @@ void _railFollowsTop(ProviderContainer container, NavigatorState navigator) {
   if (container.read(railSelectionProvider) == place) return;
   container.read(placeReconcilerProvider).selectKeepingOpen(place);
 }
+
+/// Whether the reader can see the message [postId] of [conversation], with
+/// no page over it.
+bool _isOnScreen(
+  ProviderContainer container,
+  ConversationKey conversation,
+  String postId,
+) {
+  final routes = container.read(conversationRoutesProvider);
+  final top = routes.stack.lastOrNull;
+  return !routes.modalOnTop &&
+      (top == null ||
+          top is ConversationRoute &&
+              _conversationKey(top.target) == conversation) &&
+      container.read(paneRoutesProvider).stack.isEmpty &&
+      (container.read(readingPlacesProvider).shows(conversation, postId) ??
+          false);
+}
+
+ConversationKey _conversationKey(ConversationTarget target) => (
+  url: target.url,
+  channelId: target.channelId,
+  rootId: target is ThreadTarget ? target.rootId : null,
+);
 
 bool _showsPostOnly(ConversationTarget target) =>
     target.highlightPostId != null && !target.focusComposer;

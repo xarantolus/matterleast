@@ -68,7 +68,7 @@ final class ConversationProvider
   }
 }
 
-String _$conversationHash() => r'6c58327b28b1e1a81207b76090742cd629d56215';
+String _$conversationHash() => r'9a8d9ac2e4d0623f1ad272cdaa799c24745132c2';
 
 /// An open channel, or the thread of [rootId] in it: watches the stored
 /// window, refreshes it once on open, loads older history as the reader

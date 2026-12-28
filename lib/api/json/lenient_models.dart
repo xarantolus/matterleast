@@ -116,7 +116,6 @@ import 'package:matterleast/api/generated/models/post_api_v4_actions_dialogs_loo
 import 'package:matterleast/api/generated/models/post_api_v4_actions_dialogs_submit_response.dart';
 import 'package:matterleast/api/generated/models/post_api_v4_channels_members_user_id_mark_read_response.dart';
 import 'package:matterleast/api/generated/models/post_api_v4_channels_members_user_id_view_response.dart';
-import 'package:matterleast/api/generated/models/post_api_v4_channels_search_response.dart';
 import 'package:matterleast/api/generated/models/post_api_v4_remotecluster_response.dart';
 import 'package:matterleast/api/generated/models/post_api_v4_teams_search_response.dart';
 import 'package:matterleast/api/generated/models/post_api_v4_users_group_channels_response.dart';
@@ -6300,53 +6299,6 @@ class LenientMapOfPostApiV4ChannelsMembersUserIdViewResponse
   Object? toJson(
     Map<String, PostApiV4ChannelsMembersUserIdViewResponse>? object,
   ) => object?.map((k, v) => MapEntry(k, v.toJson()));
-}
-
-class LenientPostApiV4ChannelsSearchResponse
-    implements JsonConverter<PostApiV4ChannelsSearchResponse?, Object?> {
-  const LenientPostApiV4ChannelsSearchResponse();
-  @override
-  PostApiV4ChannelsSearchResponse? fromJson(Object? json) =>
-      json is Map<String, Object?>
-      ? decodeOrSkip(json, PostApiV4ChannelsSearchResponse.fromJson)
-      : null;
-  @override
-  Object? toJson(PostApiV4ChannelsSearchResponse? object) => object?.toJson();
-}
-
-class LenientListOfPostApiV4ChannelsSearchResponse
-    implements JsonConverter<List<PostApiV4ChannelsSearchResponse>, Object?> {
-  const LenientListOfPostApiV4ChannelsSearchResponse();
-  @override
-  List<PostApiV4ChannelsSearchResponse> fromJson(Object? json) => json is List
-      ? [
-          for (final e in json)
-            if (e is Map<String, Object?>)
-              ?decodeOrSkip(e, PostApiV4ChannelsSearchResponse.fromJson),
-        ]
-      : const [];
-  @override
-  Object? toJson(List<PostApiV4ChannelsSearchResponse> object) => [
-    for (final e in object) e.toJson(),
-  ];
-}
-
-class LenientMapOfPostApiV4ChannelsSearchResponse
-    implements
-        JsonConverter<Map<String, PostApiV4ChannelsSearchResponse>?, Object?> {
-  const LenientMapOfPostApiV4ChannelsSearchResponse();
-  @override
-  Map<String, PostApiV4ChannelsSearchResponse>? fromJson(Object? json) =>
-      json is Map<String, Object?>
-      ? {
-          for (final e in json.entries)
-            if (e.value case final Map<String, Object?> m)
-              e.key: ?decodeOrSkip(m, PostApiV4ChannelsSearchResponse.fromJson),
-        }
-      : null;
-  @override
-  Object? toJson(Map<String, PostApiV4ChannelsSearchResponse>? object) =>
-      object?.map((k, v) => MapEntry(k, v.toJson()));
 }
 
 class LenientPostApiV4RemoteclusterResponse

@@ -186,7 +186,7 @@ class _ChannelsClient implements ChannelsClient {
   }
 
   @override
-  Future<PostApiV4ChannelsSearchResponse> searchAllChannels({
+  Future<List<Channel>> searchAllChannels({
     required ApiV4ChannelsSearchRequestBody body,
     bool? systemConsole = true,
   }) async {
@@ -196,7 +196,7 @@ class _ChannelsClient implements ChannelsClient {
     final _headers = <String, dynamic>{};
     final _data = <String, dynamic>{};
     _data.addAll(body.toJson());
-    final _options = _setStreamType<PostApiV4ChannelsSearchResponse>(
+    final _options = _setStreamType<List<Channel>>(
       Options(method: 'POST', headers: _headers, extra: _extra)
           .compose(
             _dio.options,
@@ -206,10 +206,12 @@ class _ChannelsClient implements ChannelsClient {
           )
           .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
     );
-    final _result = await _dio.fetch<Map<String, Object?>>(_options);
-    late PostApiV4ChannelsSearchResponse _value;
+    final _result = await _dio.fetch<List<dynamic>>(_options);
+    late List<Channel> _value;
     try {
-      _value = PostApiV4ChannelsSearchResponse.fromJson(_result.data!);
+      _value = _result.data!
+          .map((dynamic i) => Channel.fromJson(i as Map<String, dynamic>))
+          .toList();
     } on Object catch (e, s) {
       errorLogger?.logError(e, s, _options, response: _result);
       rethrow;

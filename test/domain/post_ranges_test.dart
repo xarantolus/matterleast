@@ -4,8 +4,14 @@ import 'package:matterleast/domain/post_ranges.dart';
 DateTime t(int minutes) =>
     DateTime.fromMillisecondsSinceEpoch(minutes * 60000, isUtc: true);
 
-PostRange r(int from, int to, {bool start = false}) =>
-    PostRange(earliest: t(from), latest: t(to), reachesStart: start);
+/// Confirmed up to [confirmed], or all of it.
+PostRange r(int from, int to, {int? confirmed, bool start = false}) =>
+    PostRange(
+      earliest: t(from),
+      latest: t(to),
+      confirmed: t(confirmed ?? to),
+      reachesStart: start,
+    );
 
 void main() {
   group('first page', () {
@@ -98,12 +104,14 @@ void main() {
     test('a live post extends the newest range only', () {
       expect(withLivePost([r(10, 50), r(200, 260)], t(261)), [
         r(10, 50),
-        r(200, 261),
+        r(200, 261, confirmed: 260),
       ]);
     });
 
     test('a live post in an empty channel is loaded from the start', () {
-      expect(withLivePost([PostRange.empty], t(5)), [r(0, 5, start: true)]);
+      expect(withLivePost([PostRange.empty], t(5)), [
+        PostRange.empty.copyWith(latest: t(5)),
+      ]);
     });
 
     test('a live post in a channel never loaded leaves it unloaded', () {
@@ -112,6 +120,57 @@ void main() {
 
     test('a late post inside the range is already covered', () {
       expect(withLivePost([r(10, 50)], t(30)), [r(10, 50)]);
+    });
+  });
+
+  group('confirmed by a fetch', () {
+    final stretched = r(10, 90, confirmed: 50);
+
+    test('a page from before the confirmed end joins', () {
+      expect(
+        withNewestPage(
+          [stretched],
+          earliest: t(40),
+          latest: t(90),
+          reachesStart: false,
+        ),
+        [r(10, 90)],
+      );
+    });
+
+    test('a page starting after it leaves the gap open', () {
+      expect(
+        withNewestPage(
+          [stretched],
+          earliest: t(70),
+          latest: t(95),
+          reachesStart: false,
+        ),
+        [r(10, 50), r(70, 95)],
+      );
+    });
+
+    test('a range stored before it was recorded counts as unconfirmed', () {
+      final old = PostRange(earliest: t(10), latest: t(90));
+      expect(
+        withNewestPage(
+          [old],
+          earliest: t(70),
+          latest: t(95),
+          reachesStart: false,
+        ),
+        [PostRange(earliest: t(10), latest: t(10)), r(70, 95)],
+      );
+    });
+
+    test('a since refresh moves it', () {
+      expect(withNewer([stretched], anchor: t(50), latest: t(90)), [r(10, 90)]);
+    });
+
+    test('a page after an unconfirmed message does not', () {
+      expect(withNewer([stretched], anchor: t(90), latest: t(99)), [
+        r(10, 99, confirmed: 50),
+      ]);
     });
   });
 

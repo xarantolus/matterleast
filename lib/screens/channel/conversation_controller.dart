@@ -75,7 +75,7 @@ class Conversation extends _$Conversation {
       _session?.runner.cancelOwner(this);
     });
     unawaited(_start());
-    return ConversationState(highlightKey: highlightPostId);
+    return ConversationState(highlightPostId: highlightPostId);
   }
 
   /// Messages from others arrived while the desktop window was in the
@@ -88,6 +88,14 @@ class Conversation extends _$Conversation {
   /// Something new arrived since the last mark.
   var _pendingRead = true;
   var _markedOnce = false;
+
+  var _covered = false;
+
+  /// While a page covers the conversation, nobody sees what arrives.
+  void cover({required bool covered}) {
+    _covered = covered;
+    _maybeMarkRead();
+  }
 
   void _focusChanged() {
     if (_session == null || !appInFront()) return;
@@ -103,7 +111,7 @@ class Conversation extends _$Conversation {
   void _maybeMarkRead() {
     if (!shouldMarkRead(
       atNewest: (_pinned ?? false) && !(state.window?.newerApart ?? false),
-      inFront: appInFront(),
+      inFront: appInFront() && !_covered,
       pending: _pendingRead,
       ready: _session != null && !state.refreshing,
     )) {
@@ -132,9 +140,10 @@ class Conversation extends _$Conversation {
     if (!_isThread) {
       // Stay in the stretch of history stored now, even if the refresh
       // finds a gap and stores the newest messages apart.
-      _rangeAt = newestRange(
+      final stored = newestRange(
         await session.store.rangesFor('channel', channelId),
-      )?.latest;
+      );
+      _rangeAt = stored?.confirmed ?? stored?.latest;
     }
     final saved = facts.saved;
     if (!_isThread && saved != null) {
@@ -290,18 +299,30 @@ class Conversation extends _$Conversation {
         : posts.unfollowThread(team, rootId!));
   }
 
-  Future<void> _refresh() async {
+  /// A catch-up asked for while a refresh ran, whose answer may predate
+  /// what was missed.
+  var _refreshAgain = false;
+
+  Future<void> _refresh({bool afterRunning = false}) async {
     if (!ref.mounted) return;
     state = state.copyWith(refreshing: true, refreshFailure: null);
     try {
       if (_isThread) {
-        await _actions!.refreshThread(rootId!, owner: this);
+        await _actions!.refreshThread(
+          rootId!,
+          owner: this,
+          afterRunning: afterRunning,
+        );
         await _showReplyAsked();
       } else {
         // Centre on the asked-for message before the catch-up, so the
         // slim bar covers the wait and nothing moves afterwards.
         await _openHighlight();
-        await _actions!.refreshChannel(channelId, owner: this);
+        await _actions!.refreshChannel(
+          channelId,
+          owner: this,
+          afterRunning: afterRunning,
+        );
       }
       _fetched();
       await _raiseUnreadUntil();
@@ -317,6 +338,10 @@ class Conversation extends _$Conversation {
           refreshFailure: ApiError.of(e),
         );
       }
+    }
+    if (_refreshAgain) {
+      _refreshAgain = false;
+      await _catchUp();
     }
   }
 
@@ -340,7 +365,7 @@ class Conversation extends _$Conversation {
   /// messages around it when they aren't loaded.
   void showPost(String postId) {
     state = state.copyWith(
-      highlightKey: postId,
+      highlightPostId: postId,
       showCount: state.showCount + 1,
       intent: OpenIntent.usual,
     );
@@ -351,10 +376,20 @@ class Conversation extends _$Conversation {
   /// A message outside the stored newest messages: fetch the messages
   /// around it and move there.
   Future<void> _openHighlight() async {
-    final key = state.highlightKey;
-    if (key == null) return;
-    var at = await ConversationViews(_session!.db).postCreatedAt(key);
-    if (state.rows.any((r) => r.key == key)) {
+    if (state.highlightPostId case final postId?) await _openAround(postId);
+  }
+
+  /// Loads the messages around [postId] without highlighting it, for a
+  /// reader going back to it.
+  void loadPost(String postId) {
+    state = state.copyWith(highlightPostId: null, intent: OpenIntent.usual);
+    if (_session == null || _isThread) return;
+    unawaited(_openAround(postId));
+  }
+
+  Future<void> _openAround(String postId) async {
+    var at = await ConversationViews(_session!.db).postCreatedAt(postId);
+    if (rowKeyOf(state.rows, postId) != null) {
       // Newer messages arriving must not push it out of the window.
       if (at != null && ref.mounted) {
         _keepAt = at;
@@ -364,7 +399,7 @@ class Conversation extends _$Conversation {
     }
     final ranges = await _session!.store.rangesFor('channel', channelId);
     if (at == null || rangeContaining(ranges, at) == null) {
-      at = await _actions!.aroundInChannel(channelId, key, owner: this);
+      at = await _actions!.aroundInChannel(channelId, postId, owner: this);
     }
     if (at == null || !ref.mounted) return;
     _rangeAt = at;
@@ -377,10 +412,10 @@ class Conversation extends _$Conversation {
   /// Moves to the reply asked for once the thread is fetched, widening the
   /// window when it is older than the replies shown.
   Future<void> _showReplyAsked() async {
-    final key = state.highlightKey;
-    if (key == null || state.rows.any((r) => r.key == key)) return;
+    final postId = state.highlightPostId;
+    if (postId == null || rowKeyOf(state.rows, postId) != null) return;
     final newer = await ConversationViews(_session!.db)
-        .repliesAfter(rootId!, key);
+        .repliesAfter(rootId!, postId);
     if (newer == null || !ref.mounted) return;
     if (newer >= _limit) _limit = newer + _step;
     // Opens again at the reply, which arrived after the first rows did.
@@ -393,9 +428,12 @@ class Conversation extends _$Conversation {
   /// After a reconnect that may have missed events: fetch what came since
   /// the newest stored message, as on opening.
   Future<void> _catchUp() async {
-    if (!ref.mounted || state.refreshing) return;
-    await _refresh();
-    if (!ref.mounted || state.refreshFailure != null) return;
+    if (!ref.mounted) return;
+    if (state.refreshing) {
+      _refreshAgain = true;
+      return;
+    }
+    await _refresh(afterRunning: true);
   }
 
   /// Follows the reader: more of the stored window, then older pages, near
@@ -502,7 +540,7 @@ class Conversation extends _$Conversation {
     _keepAt = null;
     state = state.copyWith(
       saved: null,
-      highlightKey: null,
+      highlightPostId: null,
       intent: OpenIntent.bottom,
     );
     if (apart) {
@@ -522,6 +560,8 @@ class Conversation extends _$Conversation {
       ?window.root,
     ].where((p) => p.key == key).firstOrNull?.id;
   }
+
+  Object? rowOfPost(String postId) => rowKeyOf(state.rows, postId);
 
   /// Remembers where the reader left off.
   void leave(AnchoredPosition? position) {

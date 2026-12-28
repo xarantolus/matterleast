@@ -330,15 +330,19 @@ void listenForRejectedPosts(
   final rejected = next.value;
   if (rejected == null || rejected.channelId != channelId) return;
   final reason = rejected.message;
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Text(
-        reason == null || reason.isEmpty
-            ? "The server didn't accept your message."
-            : "The server didn't accept your message: $reason",
+  // A thread and its channel both hear of it; the second takes the place of
+  // the first.
+  ScaffoldMessenger.of(context)
+    ..removeCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(
+          reason == null || reason.isEmpty
+              ? "The server didn't accept your message."
+              : "The server didn't accept your message: $reason",
+        ),
       ),
-    ),
-  );
+    );
 });
 
 /// A readable column width on a tablet; the whole width on desktop.

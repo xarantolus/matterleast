@@ -23,6 +23,7 @@ class PeopleList extends ConsumerStatefulWidget {
     required this.onTap,
     required this.emptyTitle,
     required this.emptyBody,
+    this.autoFocus = false,
     this.trailing,
     this.header,
     this.hidden = const {},
@@ -38,6 +39,7 @@ class PeopleList extends ConsumerStatefulWidget {
   final String emptyTitle;
   final String emptyBody;
   final Widget Function(SwitchItem)? trailing;
+  final bool autoFocus;
 
   /// Shown above the search field, such as the people picked so far.
   final Widget? header;
@@ -120,6 +122,7 @@ class _PeopleListState extends ConsumerState<PeopleList> {
             Spacing.sm,
           ),
           child: SearchBar(
+            autoFocus: widget.autoFocus,
             hintText: 'Search people',
             leading: const Icon(Icons.search),
             elevation: const WidgetStatePropertyAll(0),

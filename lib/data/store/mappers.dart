@@ -14,7 +14,8 @@ Value<T> _opt<T extends Object>(T? value) =>
     value == null ? const Value.absent() : Value(value);
 
 /// Pure: whether a post as the server sent it may replace the stored copy.
-/// A deleted post stays deleted, and an answer made before a newer edit
+/// A deleted post stays deleted, unless the deletion was only concluded from
+/// an answer without it, which leaves no update time; and an answer made before a newer edit
 /// (or reaction, which moves the server's `update_at` too) must not undo it.
 /// Equal times pass: replies and previews change without moving it.
 bool postIsCurrent({
@@ -22,7 +23,7 @@ bool postIsCurrent({
   required DateTime? storedDeleteAt,
   required DateTime? incomingUpdateAt,
 }) {
-  if (storedDeleteAt != null) return false;
+  if (storedDeleteAt != null) return storedUpdateAt == null;
   if (storedUpdateAt == null || incomingUpdateAt == null) return true;
   return !incomingUpdateAt.isBefore(storedUpdateAt);
 }
@@ -161,13 +162,14 @@ ChannelsCompanion channelCompanion(api.Channel c) => ChannelsCompanion(
   bannerInfo: Value(c.bannerInfo),
 );
 
-/// [incoming] with the last-post times and message counts raised to what is
-/// stored: the server's never go down, so an older answer must not lower
-/// what a newer event already set.
+/// [incoming] with the last-post times raised to what is stored, since any
+/// stored post moves them; with [counts], for an answer that may be older
+/// than the row, the message counts too.
 ChannelsCompanion channelKeepingNewer(
   ChannelsCompanion incoming,
-  ChannelRow? stored,
-) {
+  ChannelRow? stored, {
+  bool counts = true,
+}) {
   if (stored == null) return incoming;
   Value<DateTime?> later(Value<DateTime?> value, DateTime? was) =>
       value.present &&
@@ -180,11 +182,12 @@ ChannelsCompanion channelKeepingNewer(
   return incoming.copyWith(
     lastPostAt: later(incoming.lastPostAt, stored.lastPostAt),
     lastRootPostAt: later(incoming.lastRootPostAt, stored.lastRootPostAt),
-    totalMsgCount: more(incoming.totalMsgCount, stored.totalMsgCount),
-    totalMsgCountRoot: more(
-      incoming.totalMsgCountRoot,
-      stored.totalMsgCountRoot,
-    ),
+    totalMsgCount: counts
+        ? more(incoming.totalMsgCount, stored.totalMsgCount)
+        : incoming.totalMsgCount,
+    totalMsgCountRoot: counts
+        ? more(incoming.totalMsgCountRoot, stored.totalMsgCountRoot)
+        : incoming.totalMsgCountRoot,
   );
 }
 

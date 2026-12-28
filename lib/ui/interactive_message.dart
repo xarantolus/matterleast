@@ -767,17 +767,21 @@ Future<SelectOption?> _pickOption(BuildContext context, SelectBlock block) =>
       showDragHandle: true,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (sheet) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.5,
-        maxChildSize: 0.9,
-        builder: (sheet, controller) =>
-            _Options(block: block, controller: controller),
+      builder: (sheet) => Padding(
+        // The options stay above the keyboard the search field brings up.
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheet).bottom),
+        child: DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: !isDesktop && _searchable(block) ? 0.9 : 0.5,
+          maxChildSize: 0.9,
+          builder: (sheet, controller) =>
+              _Options(block: block, controller: controller),
+        ),
       ),
     );
 
-/// Options longer than this get a search field.
-const _searchableFrom = 8;
+/// Long lists of options get a search field.
+bool _searchable(SelectBlock block) => block.options.length > 8;
 
 class _Options extends StatefulWidget {
   const _Options({required this.block, required this.controller});
@@ -800,10 +804,11 @@ class _OptionsState extends State<_Options> {
       controller: widget.controller,
       children: [
         SheetHeader(b.placeholder),
-        if (b.options.length > _searchableFrom)
+        if (_searchable(b))
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Spacing.lg),
             child: TextField(
+              autofocus: true,
               decoration: const InputDecoration(
                 prefixIcon: Icon(Icons.search),
                 hintText: 'Search',

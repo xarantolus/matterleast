@@ -51,11 +51,11 @@ class ApiV4ChannelsSearchRequestBody {
   final bool? private;
   @LenientBool()
   final bool? deleted;
-  @LenientString()
-  final String? page;
-  @LenientString()
+  @LenientInt()
+  final int? page;
+  @LenientInt()
   @JsonKey(name: 'per_page')
-  final String? perPage;
+  final int? perPage;
   @JsonKey(name: 'exclude_policy_constrained')
   final bool excludePolicyConstrained;
   @JsonKey(name: 'include_search_by_id')

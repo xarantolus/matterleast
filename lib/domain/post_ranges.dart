@@ -3,13 +3,15 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'post_ranges.freezed.dart';
 
 /// A contiguous stretch of loaded posts in a channel or thread, by create
-/// time. Everything between [earliest] and [latest] is known to be loaded,
-/// so a list anchored in a range never shows a hole as "no messages".
+/// time. Everything between [earliest] and [confirmedEnd] came with fetches,
+/// so a list anchored in a range never shows a hole as "no messages". Live
+/// posts stretch [latest] further, past messages that may have been missed.
 @freezed
 abstract class PostRange with _$PostRange {
   const factory PostRange({
     required DateTime earliest,
     required DateTime latest,
+    DateTime? confirmed,
     @Default(false) bool reachesStart,
   }) = _PostRange;
 
@@ -22,6 +24,10 @@ abstract class PostRange with _$PostRange {
     reachesStart: true,
   );
 
+  /// Unknown (a range stored before this was recorded) counts as nothing
+  /// beyond the start.
+  DateTime get confirmedEnd => confirmed ?? earliest;
+
   bool contains(DateTime time) =>
       !time.isBefore(earliest) && !time.isAfter(latest);
 
@@ -29,25 +35,37 @@ abstract class PostRange with _$PostRange {
       !other.latest.isBefore(earliest) && !other.earliest.isAfter(latest);
 }
 
-/// Sorted by [PostRange.earliest], with overlapping ranges fused.
+DateTime _later(DateTime a, DateTime b) => a.isAfter(b) ? a : b;
+
+/// Sorted by [PostRange.earliest], with overlapping ranges fused. One that
+/// only reaches into another's unconfirmed stretch stays apart: that other
+/// one ends at its confirmed end, and its live posts go with the newer one.
 List<PostRange> mergeRanges(Iterable<PostRange> ranges) {
   final sorted = ranges.toList()
     ..sort((a, b) => a.earliest.compareTo(b.earliest));
   final out = <PostRange>[];
   for (final range in sorted) {
-    if (out.isNotEmpty && out.last.overlaps(range)) {
-      final last = out.removeLast();
+    if (out.isEmpty || !out.last.overlaps(range)) {
+      out.add(range);
+      continue;
+    }
+    final last = out.removeLast();
+    final latest = _later(last.latest, range.latest);
+    if (range.earliest.isAfter(last.confirmedEnd)) {
+      final trimmed = last.copyWith(latest: last.confirmedEnd);
+      if (trimmed.copyWith(confirmed: null) != PostRange.empty) {
+        out.add(trimmed);
+      }
+      out.add(range.copyWith(latest: latest));
+    } else {
       out.add(
         PostRange(
           earliest: last.earliest,
-          latest: last.latest.isAfter(range.latest)
-              ? last.latest
-              : range.latest,
+          latest: latest,
+          confirmed: _later(last.confirmedEnd, range.confirmedEnd),
           reachesStart: last.reachesStart || range.reachesStart,
         ),
       );
-    } else {
-      out.add(range);
     }
   }
   return out;
@@ -78,7 +96,12 @@ List<PostRange> withPage(
   }
   return mergeRanges([
     ...ranges.where((r) => r != PostRange.empty),
-    PostRange(earliest: earliest, latest: latest, reachesStart: reachesStart),
+    PostRange(
+      earliest: earliest,
+      latest: latest,
+      confirmed: latest,
+      reachesStart: reachesStart,
+    ),
   ]);
 }
 
@@ -113,6 +136,7 @@ List<PostRange> withOlder(
   final range = rangeContaining(ranges, anchor);
   if (range == null) return ranges;
   final grown = range.copyWith(
+    confirmed: range.confirmedEnd,
     earliest: earliest != null && earliest.isBefore(range.earliest)
         ? earliest
         : range.earliest,
@@ -121,22 +145,25 @@ List<PostRange> withOlder(
   return mergeRanges([...ranges.where((r) => r != range), grown]);
 }
 
-/// Posts newer than [anchor] (which is inside a range) arrived; the range
-/// grows up to [latest]. Used for `after` paging and for `since` refreshes
-/// on the newest range.
+/// Posts newer than [anchor] (which is inside a range) were fetched; the
+/// range grows up to [latest]. Used for `after` paging and for `since`
+/// refreshes on the newest range. Only a fetch from the confirmed stretch
+/// moves its end.
 List<PostRange> withNewer(
   List<PostRange> ranges, {
   required DateTime anchor,
   required DateTime? latest,
 }) {
   final range = rangeContaining(ranges, anchor);
-  if (range == null || latest == null || !latest.isAfter(range.latest)) {
-    return ranges;
-  }
-  return mergeRanges([
-    ...ranges.where((r) => r != range),
-    range.copyWith(latest: latest),
-  ]);
+  if (range == null || latest == null) return ranges;
+  final grown = range.copyWith(
+    latest: _later(range.latest, latest),
+    confirmed: anchor.isAfter(range.confirmedEnd)
+        ? range.confirmed
+        : _later(range.confirmedEnd, latest),
+  );
+  if (grown == range) return ranges;
+  return mergeRanges([...ranges.where((r) => r != range), grown]);
 }
 
 /// A post arrived live (WebSocket or our own send). It extends the newest

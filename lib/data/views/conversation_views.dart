@@ -290,6 +290,7 @@ class ConversationViews {
       PostRange(
         earliest: r.earliest,
         latest: r.latest,
+        confirmed: r.confirmed,
         reachesStart: r.reachesStart,
       ),
   ];

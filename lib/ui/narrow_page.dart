@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:matterleast/ui/esc_closes_page.dart';
 import 'package:matterleast/ui/tokens.dart';
 
 /// A scrolling single column, centred and at most 480 dp wide, for forms.
@@ -8,14 +9,16 @@ class NarrowPage extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    top: false,
-    child: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
-        child: ListView(
-          padding: const EdgeInsets.all(Spacing.xl),
-          children: children,
+  Widget build(BuildContext context) => EscClosesPage(
+    child: SafeArea(
+      top: false,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: ListView(
+            padding: const EdgeInsets.all(Spacing.xl),
+            children: children,
+          ),
         ),
       ),
     ),

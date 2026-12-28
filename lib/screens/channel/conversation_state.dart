@@ -34,7 +34,7 @@ abstract class ConversationState with _$ConversationState {
     /// How this [generation] opens, once its rows are there.
     @Default(OpenIntent.usual) OpenIntent intent,
     SavedPlace? saved,
-    String? highlightKey,
+    String? highlightPostId,
 
     /// Counts the times a message was asked for, so asking again for the
     /// same one shows it again.

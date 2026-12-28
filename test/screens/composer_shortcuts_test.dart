@@ -1,12 +1,17 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:matterleast/api/websocket/dialog.dart';
 import 'package:matterleast/app/keyboard_shortcuts.dart';
 import 'package:matterleast/app/permission_providers.dart';
 import 'package:matterleast/app/providers.dart';
 import 'package:matterleast/domain/server_features.dart';
 import 'package:matterleast/screens/channel/composer.dart';
+import 'package:matterleast/screens/channel/dialog_screen.dart';
 
 import '../support/fake_server.dart';
 import '../support/pump_with_server.dart';
@@ -37,11 +42,12 @@ class _Picker extends FilePickerPlatform {
 Future<ServerHarness> _pumpComposer(
   WidgetTester tester, {
   ServerFeatures features = const ServerFeatures(),
+  FutureOr<Reply?> Function(SeenRequest)? handle,
 }) async {
   final h = await pumpWithServer(
     tester,
     size: const Size(1200, 800),
-    handle: emptyAnswer,
+    handle: handle ?? emptyAnswer,
     overrides: (url) => [
       featuresProvider(url).overrideWith((ref) => Stream.value(features)),
       channelRightsProvider(url, channelId).overrideWith(
@@ -61,11 +67,22 @@ Future<ServerHarness> _pumpComposer(
       child: Scaffold(
         body: Align(
           alignment: Alignment.bottomCenter,
-          child: Composer(
-            url: url,
-            channelId: channelId,
-            teamId: teamId,
-            hint: 'Write',
+          child: Consumer(
+            builder: (context, ref, _) {
+              listenForDialogs(
+                context,
+                ref,
+                url: url,
+                channelId: channelId,
+                teamId: teamId,
+              );
+              return Composer(
+                url: url,
+                channelId: channelId,
+                teamId: teamId,
+                hint: 'Write',
+              );
+            },
           ),
         ),
       ),
@@ -90,6 +107,85 @@ Future<void> _press(
 
 void main() {
   final desktop = TargetPlatformVariant.only(TargetPlatform.linux);
+
+  testWidgets('a form a command opens has the keyboard, and Esc closes it', (
+    tester,
+  ) async {
+    final answer = Completer<Reply>();
+    final h = await _pumpComposer(
+      tester,
+      handle: (r) =>
+          r.path == '/api/v4/commands/execute' ? answer.future : emptyAnswer(r),
+    );
+    await tester.enterText(find.byType(TextField), '/lunch');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Send'));
+    await h.settle(
+      tester,
+      until: () =>
+          h.server.seen.any((r) => r.path == '/api/v4/commands/execute'),
+    );
+    h.session.connection.dialogs.offer(
+      OpenDialog.fromJson(const {
+        'trigger_id': 't1',
+        'url': 'https://integration.invalid/submit',
+        'dialog': {
+          'callback_id': 'cb',
+          'title': 'Lunch order',
+          'elements': [
+            {'display_name': 'Dish', 'name': 'dish', 'type': 'text'},
+          ],
+        },
+      }),
+    );
+    answer.complete(ok(const {'trigger_id': 't1'}));
+    await h.settle(
+      tester,
+      until: () => find.text('Lunch order').evaluate().isNotEmpty,
+    );
+    await h.settle(tester);
+    tester.testTextInput.enterText('soup');
+    await tester.pump();
+    expect(find.widgetWithText(TextFormField, 'soup'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await h.settle(tester);
+    expect(find.text('Lunch order'), findsNothing);
+    await h.close(tester);
+  }, variant: desktop);
+
+  testWidgets('a command answered late leaves the keyboard with what opened '
+      'since', (tester) async {
+    final answer = Completer<Reply>();
+    final h = await _pumpComposer(
+      tester,
+      handle: (r) =>
+          r.path == '/api/v4/commands/execute' ? answer.future : emptyAnswer(r),
+    );
+    await tester.enterText(find.byType(TextField), '/lunch');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Send'));
+    await h.settle(
+      tester,
+      until: () =>
+          h.server.seen.any((r) => r.path == '/api/v4/commands/execute'),
+    );
+    unawaited(
+      showDialog<void>(
+        context: tester.element(find.byType(Composer)),
+        builder: (_) => const Dialog(child: TextField(autofocus: true)),
+      ),
+    );
+    await h.settle(tester);
+    answer.complete(ok(const <String, Object?>{}));
+    await h.settle(tester);
+    tester.testTextInput.enterText('soup');
+    await tester.pump();
+    expect(
+      find.descendant(of: find.byType(Dialog), matching: find.text('soup')),
+      findsOneWidget,
+    );
+    await h.close(tester);
+  }, variant: desktop);
 
   testWidgets('Ctrl+U opens the file picker', (tester) async {
     final picker = _Picker();

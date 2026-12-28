@@ -24,7 +24,7 @@ void main() {
       final at = openPosition(
         rows: rows(lastViewedAt: base),
         height: 800,
-        highlightKey: 'p3',
+        highlightPostId: 'p3',
       );
       expect(at, isA<OpenCentred>().having((o) => o.key, 'key', 'p3'));
     });
@@ -55,6 +55,30 @@ void main() {
         isA<OpenAtRow>()
             .having((o) => o.key, 'key', 'p5')
             .having((o) => o.offset, 'offset', 120),
+      );
+    });
+
+    test('finds a message whose row goes by the id it was sent with', () {
+      final sent = buildRows(
+        [posts.first, posts[1].copyWith(key: 'alice:1'), ...posts.skip(2)],
+        lastViewedAt: null,
+        myUserId: 'alice',
+      );
+      expect(
+        openPosition(rows: sent, height: 800, highlightPostId: 'p8'),
+        isA<OpenCentred>().having((o) => o.key, 'key', 'alice:1'),
+      );
+      expect(
+        openPosition(
+          rows: sent,
+          height: 800,
+          saved: (
+            postId: 'p8',
+            offset: 120.0,
+            newestAt: base.add(const Duration(minutes: 90)),
+          ),
+        ),
+        isA<OpenAtRow>().having((o) => o.key, 'key', 'alice:1'),
       );
     });
 

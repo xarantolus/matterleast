@@ -24,6 +24,7 @@ import 'package:matterleast/screens/search/search_providers.dart';
 import 'package:matterleast/screens/search/search_results_screen.dart';
 import 'package:matterleast/screens/status/status_providers.dart';
 import 'package:matterleast/ui/announcement_banner.dart';
+import 'package:matterleast/ui/bar_menu.dart';
 import 'package:matterleast/ui/call_dock.dart';
 import 'package:matterleast/ui/content_page.dart';
 import 'package:matterleast/ui/delayed_spinner.dart';
@@ -338,8 +339,10 @@ class _NewMenu extends ConsumerWidget {
         onPressed: only.open,
       );
     }
-    return MenuAnchor(
-      menuChildren: [
+    return BarMenu(
+      tooltip: 'New',
+      icon: Icons.add,
+      items: [
         for (final c in choices)
           MenuItemButton(
             leadingIcon: Icon(c.icon),
@@ -347,12 +350,6 @@ class _NewMenu extends ConsumerWidget {
             child: Text(c.label),
           ),
       ],
-      builder: (context, controller, _) => IconButton(
-        tooltip: 'New',
-        icon: const Icon(Icons.add),
-        onPressed: () =>
-            controller.isOpen ? controller.close() : controller.open(),
-      ),
     );
   }
 }

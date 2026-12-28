@@ -14,6 +14,7 @@ import 'package:matterleast/domain/notify_props.dart';
 import 'package:matterleast/domain/outbox.dart';
 import 'package:matterleast/domain/post_ranges.dart';
 import 'package:matterleast/domain/preference_keys.dart';
+import 'package:matterleast/domain/read_report.dart';
 import 'package:matterleast/domain/server_features.dart';
 import 'package:matterleast/domain/system_message.dart';
 import 'package:matterleast/log.dart';
@@ -49,6 +50,19 @@ class PageOutcome {
 
 const sinceCap = 1000;
 
+/// The most unread threads one answer holds; a full one may not list all.
+const unreadThreadsPage = 200;
+
+/// A post that arrived live, as far as counting it goes.
+typedef _LivePost = ({
+  int generation,
+  DateTime at,
+  bool root,
+  bool counts,
+  bool mention,
+  bool urgent,
+});
+
 /// A channel ([channelId]) or a thread ([rootId]) read; a thread mark
 /// with an empty [rootId] means all threads, a channel mark with an empty
 /// [rootId] a channel that is gone, with all its threads.
@@ -72,12 +86,32 @@ class ServerStore {
   final DateTime Function() _clock;
 
   /// Orders what happens here against requests in flight, without a clock:
-  /// each local change to a channel (stored, read, removed) takes the next
-  /// number, and a request remembers the number it started at. One isolate
-  /// writes a server's channels: the background check skips its work while
-  /// the app is visible, so no other writer races these numbers.
+  /// each local change takes the next number and a request remembers the
+  /// number it started at, so what happened while it was out is applied over
+  /// its answer. One isolate writes a server's database: the background check
+  /// skips its work while the app is visible, so no other writer races these
+  /// numbers.
   var _generation = 0;
+
+  /// Channels stored, read or removed.
   final _changedAt = <String, int>{};
+
+  /// Channels stored from a server answer.
+  final _answeredAt = <String, int>{};
+  final _threadChangedAt = <String, int>{};
+
+  /// Live posts by channel and id: what an older answer lacks, and what a
+  /// replayed event must not count again.
+  final _livePosts = <String, Map<String, _LivePost>>{};
+  static const _livePostsKept = 200;
+
+  /// The newest post the server's counts of a channel's messages and of the
+  /// user's mentions are known to include.
+  final _messagesCounted = <String, DateTime>{};
+  final _mentionsCounted = <String, DateTime>{};
+
+  /// Posts deleted before they were ever stored.
+  final _deletedUnseen = <String>{};
 
   /// The number to give [applyTeamChannels] as the start of a request.
   int get generation => _generation;
@@ -86,6 +120,133 @@ class ServerStore {
 
   bool _changedSince(String channelId, int started) =>
       (_changedAt[channelId] ?? 0) > started;
+
+  static void _raise(Map<String, DateTime> marks, String id, DateTime? at) {
+    if (at == null) return;
+    if (marks[id]?.isAfter(at) != true) marks[id] = at;
+  }
+
+  /// The live posts since [started] that an answer whose newest post is at
+  /// [newest] can't contain.
+  List<_LivePost> _missingFrom(
+    String channelId,
+    int started,
+    DateTime? newest,
+  ) => [
+    for (final p in (_livePosts[channelId] ?? const {}).values)
+      if (p.generation > started && (newest == null || p.at.isAfter(newest))) p,
+  ];
+
+  static MyChannelsCompanion _withMentions(
+    MyChannelsCompanion answer,
+    List<_LivePost> missing,
+  ) {
+    final mentions = missing.where((p) => p.mention);
+    if (mentions.isEmpty) return answer;
+    Value<int> plus(Value<int> value, int more) =>
+        value.present ? Value(value.value + more) : value;
+    return answer.copyWith(
+      mentionCount: plus(answer.mentionCount, mentions.length),
+      mentionCountRoot: plus(
+        answer.mentionCountRoot,
+        mentions.where((p) => p.root).length,
+      ),
+      urgentMentionCount: plus(
+        answer.urgentMentionCount,
+        mentions.where((p) => p.urgent).length,
+      ),
+    );
+  }
+
+  Future<Map<String, ReadReport>> _reads(String prefix) async => {
+    for (final row in await (db.select(
+      db.syncState,
+    )..where((s) => s.key.like('$prefix%'))).get())
+      if (row.valueText case final text?)
+        row.key.substring(prefix.length): ReadReport.fromJson(
+          jsonDecode(text) as Map<String, Object?>,
+        ),
+  };
+
+  Future<Map<String, ReadReport>> channelReads() =>
+      _reads(SyncKeys.channelRead);
+
+  Future<Map<String, ReadReport>> threadReads() => _reads(SyncKeys.threadRead);
+
+  Future<ReadReport?> _storedRead(String key) async {
+    final text = await db.syncText(key);
+    return text == null
+        ? null
+        : ReadReport.fromJson(jsonDecode(text) as Map<String, Object?>);
+  }
+
+  /// Forgets a read, unless more was read than [upTo] meanwhile.
+  Future<void> _dropRead(String key, {int? upTo}) => db.transaction(() async {
+    final report = await _storedRead(key);
+    if (report == null || (upTo != null && report.upTo > upTo)) return;
+    await (db.delete(db.syncState)..where((s) => s.key.equals(key))).go();
+  });
+
+  Future<void> dropChannelRead(String channelId, {int? upTo}) =>
+      _dropRead('${SyncKeys.channelRead}$channelId', upTo: upTo);
+
+  Future<void> dropThreadRead(String rootId, {int? upTo}) =>
+      _dropRead('${SyncKeys.threadRead}$rootId', upTo: upTo);
+
+  /// [markViewed] for a read by the user, remembered until the server has it.
+  Future<void> markReadHere(String channelId) => db.transaction(() async {
+    final mine = await (db.select(
+      db.myChannels,
+    )..where((m) => m.channelId.equals(channelId))).getSingleOrNull();
+    // The end of the loaded history: a channel that showed nothing has
+    // nothing to report as read. An unsent post stretches it to the device's
+    // clock, so never past the server's newest message.
+    final shown = newestRange(await rangesFor('channel', channelId))?.latest;
+    final newest = await db.newestPostAt(channelId: channelId);
+    final upTo = shown == null || newest == null
+        ? null
+        : math.min(shown.millisecondsSinceEpoch, newest.millisecondsSinceEpoch);
+    await markViewed(channelId);
+    if (mine == null || upTo == null) return;
+    final key = '${SyncKeys.channelRead}$channelId';
+    final report = ReadReport(
+      upTo: upTo,
+      viewedBefore:
+          (await _storedRead(key))?.viewedBefore ??
+          mine.lastViewedAt?.millisecondsSinceEpoch ??
+          0,
+    );
+    await db.setSyncText(key, jsonEncode(report.toJson()));
+  });
+
+  /// A thread read by the user up to [upTo], remembered until the server has
+  /// it.
+  Future<void> markThreadReadHere(
+    String teamId,
+    String rootId,
+    DateTime upTo,
+  ) => db.transaction(() async {
+    final thread = await (db.select(
+      db.threads,
+    )..where((t) => t.rootId.equals(rootId))).getSingleOrNull();
+    final key = '${SyncKeys.threadRead}$rootId';
+    final report = ReadReport(
+      upTo: upTo.millisecondsSinceEpoch,
+      viewedBefore:
+          (await _storedRead(key))?.viewedBefore ??
+          thread?.lastViewedAt?.millisecondsSinceEpoch ??
+          0,
+      teamId: teamId,
+    );
+    await applyThreadRead(teamId: teamId, threadId: rootId, lastViewedAt: upTo);
+    await db.setSyncText(key, jsonEncode(report.toJson()));
+  });
+
+  /// A deletion of a post not stored here: an answer already on its way must
+  /// not store it as alive.
+  Future<void> noteDeleted(String postId) => db.transaction(() async {
+    if (await post(postId) == null) _deletedUnseen.add(postId);
+  });
 
   final _read = StreamController<ReadMark>.broadcast(sync: true);
 
@@ -201,6 +362,8 @@ class ServerStore {
   /// Channels and memberships of one team (or the server's DMs when
   /// [categories] is null). Local-only columns such as the posts watermark
   /// and the collapse state survive because absent values are not written.
+  /// Without [startedAt], the generation the request started at, the answer
+  /// may be older than the stored counts, which then only go up.
   Future<void> applyChannels({
     required Iterable<api.Channel> channels,
     required Iterable<api.ChannelMember> members,
@@ -213,35 +376,99 @@ class ServerStore {
       )..where((c) => c.id.isIn([for (final c in channels) ?c.id]))).get())
         row.id: row,
     };
+    final incoming = {for (final c in channels) ?c.id: c};
     // Read here after the request began: the answer's read state is older.
     final readHere = {
-      for (final c in channels)
+      for (final id in incoming.keys)
         if (startedAt != null &&
-            c.id != null &&
-            stored.containsKey(c.id) &&
-            _changedSince(c.id!, startedAt))
-          c.id,
+            stored.containsKey(id) &&
+            _changedSince(id, startedAt))
+          id,
     };
-    for (final c in channels) {
-      if (c.id != null) _changed(c.id!);
+    final overtaken = {
+      for (final id in incoming.keys)
+        if (startedAt == null || (_answeredAt[id] ?? 0) > startedAt) id,
+    };
+    final missing = {
+      if (startedAt != null)
+        for (final MapEntry(key: id, value: c) in incoming.entries)
+          id: _missingFrom(id, startedAt, c.lastPostAt),
+    };
+    final rows = [
+      for (final MapEntry(key: id, value: c) in incoming.entries)
+        _channelRow(
+          c,
+          stored[id],
+          overtaken: overtaken.contains(id),
+          missing: missing[id] ?? const [],
+        ),
+    ];
+    final reads = await channelReads();
+    final crt = reads.isNotEmpty && await db.collapsedThreads();
+    final memberRows = <MyChannelsCompanion>[];
+    for (final m in members) {
+      final id = m.channelId;
+      if (id == null) continue;
+      var keep = readHere.contains(id);
+      final channel = incoming[id];
+      if (!keep && channel != null) {
+        if (reads[id] case final report?) {
+          final newest = crt ? channel.lastRootPostAt : channel.lastPostAt;
+          keep = channelReadStands(
+            report,
+            newestPostAt: newest?.millisecondsSinceEpoch ?? 0,
+            lastViewedAt: m.lastViewedAt?.millisecondsSinceEpoch ?? 0,
+          );
+          if (!keep) await dropChannelRead(id);
+        }
+      }
+      if (keep) {
+        memberRows.add(myChannelKeepingReadState(myChannelCompanion(m)));
+      } else {
+        memberRows.add(
+          _withMentions(myChannelCompanion(m), missing[id] ?? const []),
+        );
+        _raise(_mentionsCounted, id, channel?.lastPostAt);
+      }
+    }
+    for (final MapEntry(key: id, value: c) in incoming.entries) {
+      _changed(id);
+      _answeredAt[id] = _generation;
+      _raise(_messagesCounted, id, c.lastPostAt);
     }
     await db.batch((b) {
-      b.insertAllOnConflictUpdate(db.channels, [
-        for (final c in channels)
-          if (c.id != null)
-            channelKeepingNewer(channelCompanion(c), stored[c.id]),
-      ]);
-      b.insertAllOnConflictUpdate(db.myChannels, [
-        for (final m in members)
-          if (m.channelId != null)
-            if (readHere.contains(m.channelId))
-              myChannelKeepingReadState(myChannelCompanion(m))
-            else
-              myChannelCompanion(m),
-      ]);
+      b.insertAllOnConflictUpdate(db.channels, rows);
+      b.insertAllOnConflictUpdate(db.myChannels, memberRows);
     });
     if (categories != null) await _applyCategories(categories);
   });
+
+  /// The server's counts, plus the live posts its answer lacks. An answer
+  /// overtaken by a newer one only raises them.
+  ChannelsCompanion _channelRow(
+    api.Channel channel,
+    ChannelRow? stored, {
+    required bool overtaken,
+    required List<_LivePost> missing,
+  }) {
+    final row = channelKeepingNewer(
+      channelCompanion(channel),
+      stored,
+      counts: overtaken,
+    );
+    final counted = missing.where((p) => p.counts);
+    if (overtaken || counted.isEmpty) return row;
+    return row.copyWith(
+      totalMsgCount: row.totalMsgCount.present
+          ? Value(row.totalMsgCount.value + counted.length)
+          : row.totalMsgCount,
+      totalMsgCountRoot: row.totalMsgCountRoot.present
+          ? Value(
+              row.totalMsgCountRoot.value + counted.where((p) => p.root).length,
+            )
+          : row.totalMsgCountRoot,
+    );
+  }
 
   Future<void> _applyCategories(api.OrderedSidebarCategories ordered) async {
     final order = ordered.order;
@@ -474,14 +701,34 @@ class ServerStore {
         .insertOnConflictUpdate(
           channelKeepingNewer(channelCompanion(channel), stored),
         );
+    _answeredAt[channel.id!] = ++_generation;
+    _raise(_messagesCounted, channel.id!, channel.lastPostAt);
   }
 
-  Future<void> applyChannelMember(api.ChannelMember member) async {
-    if (member.channelId == null) return;
-    await db
-        .into(db.myChannels)
-        .insertOnConflictUpdate(myChannelCompanion(member));
-  }
+  Future<void> applyChannelMember(api.ChannelMember member) =>
+      db.transaction(() async {
+        final id = member.channelId;
+        if (id == null) return;
+        var row = myChannelCompanion(member);
+        if ((await channelReads())[id] case final report?) {
+          final newest = await (db.select(
+            db.channels,
+          )..where((c) => c.id.equals(id))).getSingleOrNull();
+          final at = await db.collapsedThreads()
+              ? newest?.lastRootPostAt
+              : newest?.lastPostAt;
+          if (channelReadStands(
+            report,
+            newestPostAt: at?.millisecondsSinceEpoch ?? 0,
+            lastViewedAt: member.lastViewedAt?.millisecondsSinceEpoch ?? 0,
+          )) {
+            row = myChannelKeepingReadState(row);
+          } else {
+            await dropChannelRead(id);
+          }
+        }
+        await db.into(db.myChannels).insertOnConflictUpdate(row);
+      });
 
   /// The user's notification settings for a channel.
   Future<void> applyNotifyProps(
@@ -499,6 +746,7 @@ class ServerStore {
   /// The user left the channel or was removed from it.
   Future<void> removeChannel(String channelId) => db.transaction(() async {
     _changed(channelId);
+    await _forgetHistory(channelId);
     await (db.delete(db.channels)..where((c) => c.id.equals(channelId))).go();
     await (db.delete(
       db.myChannels,
@@ -508,6 +756,31 @@ class ServerStore {
     )..where((cc) => cc.channelId.equals(channelId))).go();
     _markRead((channelId: channelId, rootId: ''));
   });
+
+  /// Nothing says what is missed from now on, so the loaded stretches and
+  /// followed threads go. The posts stay for Home's lists; no screen shows
+  /// them as history until a fetched page covers them again.
+  Future<void> _forgetHistory(String channelId) async {
+    final roots = db.selectOnly(db.posts)
+      ..addColumns([db.posts.id])
+      ..where(db.posts.channelId.equals(channelId));
+    final threads = db.selectOnly(db.threads)
+      ..addColumns([db.threads.rootId])
+      ..where(db.threads.channelId.equals(channelId));
+    await (db.delete(db.postRanges)..where(
+          (r) =>
+              r.scope.equals('channel') & r.scopeId.equals(channelId) |
+              r.scope.equals('thread') &
+                  (r.scopeId.isInQuery(roots) | r.scopeId.isInQuery(threads)),
+        ))
+        .go();
+    await (db.delete(
+      db.threadTeams,
+    )..where((t) => t.rootId.isInQuery(threads))).go();
+    await (db.delete(
+      db.threads,
+    )..where((t) => t.channelId.equals(channelId))).go();
+  }
 
   /// The user left the team, or it was archived.
   Future<void> removeTeam(String teamId) => db.transaction(() async {
@@ -601,24 +874,32 @@ class ServerStore {
       });
 
   /// Followed threads of a team. With [allUnread], [threads] are all its
-  /// unread threads, so any other stored thread of the team counts as read.
+  /// unread threads, so any other stored thread of the team counts as read,
+  /// unless the answer is full. [startedAt] is the generation the request
+  /// started at; without it, [threads] are an event's.
   Future<void> applyThreads(
     String teamId,
     Iterable<api.UserThread> threads, {
     bool allUnread = false,
+    int? startedAt,
   }) => db.transaction(() async {
     final usable = [
       for (final t in threads)
         if (t.id != null && t.post?.channelId != null) t,
     ];
-    if (allUnread) {
+    final changed = {
+      if (startedAt != null)
+        for (final MapEntry(:key, :value) in _threadChangedAt.entries)
+          if (value > startedAt) key,
+    };
+    if (allUnread && threads.length < unreadThreadsPage) {
       final teamThreads = db.selectOnly(db.threadTeams)
         ..addColumns([db.threadTeams.rootId])
         ..where(db.threadTeams.teamId.equals(teamId));
       await (db.update(db.threads)..where(
             (t) =>
                 t.rootId.isInQuery(teamThreads) &
-                t.rootId.isNotIn([for (final t in usable) t.id!]),
+                t.rootId.isNotIn([...changed, for (final t in usable) t.id!]),
           ))
           .write(
             const ThreadsCompanion(
@@ -626,6 +907,34 @@ class ServerStore {
               unreadMentions: Value(0),
             ),
           );
+    }
+    final reads = await threadReads();
+    final rows = <ThreadsCompanion>[];
+    for (final t in usable) {
+      var keep = changed.contains(t.id);
+      if (!keep) {
+        if (reads[t.id] case final report?) {
+          if (!threadReadStands(
+            report,
+            lastViewedAt: t.lastViewedAt?.millisecondsSinceEpoch ?? 0,
+          )) {
+            await dropThreadRead(t.id!);
+          } else {
+            keep = (t.lastReplyAt?.millisecondsSinceEpoch ?? 0) <= report.upTo;
+          }
+        }
+      }
+      final row = threadCompanion(t, t.post!.channelId!);
+      rows.add(
+        keep
+            ? row.copyWith(
+                lastViewedAt: const Value.absent(),
+                unreadReplies: const Value.absent(),
+                unreadMentions: const Value.absent(),
+              )
+            : row,
+      );
+      _threadChangedAt[t.id!] = ++_generation;
     }
     await _upsertPosts([for (final t in usable) t.post!]);
     await db.batch((b) {
@@ -640,15 +949,64 @@ class ServerStore {
           where: (p) => p.id.equals(t.id!),
         );
       }
-      b.insertAllOnConflictUpdate(db.threads, [
-        for (final t in usable) threadCompanion(t, t.post!.channelId!),
-      ]);
+      for (final row in rows) {
+        b.insert(db.threads, row, onConflict: DoUpdate((_) => row));
+      }
       b.insertAll(db.threadTeams, [
         for (final t in usable)
           ThreadTeamsCompanion.insert(teamId: teamId, rootId: t.id!),
       ], mode: InsertMode.insertOrIgnore);
     });
   });
+
+  /// The threads listed as followed under [teamId], direct messages' ones
+  /// included, each with its newest reply.
+  Future<Map<String, DateTime?>> followedThreads(String teamId) async {
+    final listed = db.selectOnly(db.threadTeams)
+      ..addColumns([db.threadTeams.rootId])
+      ..where(db.threadTeams.teamId.isIn([teamId, '']));
+    final rows =
+        await (db.select(db.threads)..where(
+              (t) => t.isFollowing.equals(true) & t.rootId.isInQuery(listed),
+            ))
+            .get();
+    return {for (final t in rows) t.rootId: t.lastReplyAt};
+  }
+
+  /// [page], the newest followed threads by last reply, is the truth down
+  /// to its oldest one: a thread of [before] (the [followedThreads] from
+  /// before it was asked for) in that stretch and not in it was unfollowed
+  /// or deleted elsewhere. The list never names a followed message without
+  /// replies, so one of those is not judged. A page shorter than [requested]
+  /// that isn't all of them had threads that couldn't be read: it says
+  /// nothing.
+  Future<void> unfollowAbsent(
+    Map<String, DateTime?> before,
+    api.UserThreads page, {
+    required int requested,
+  }) async {
+    final total = page.total;
+    final all = total != null && total <= page.threads.length;
+    if (!all && page.threads.length < requested) return;
+    final times = [for (final t in page.threads) ?t.lastReplyAt]..sort();
+    final oldest = times.firstOrNull;
+    final present = {for (final t in page.threads) t.id};
+    final gone = [
+      for (final MapEntry(key: id, value: at) in before.entries)
+        if (at != null &&
+            !present.contains(id) &&
+            (all || (oldest != null && at.isAfter(oldest))))
+          id,
+    ];
+    if (gone.isEmpty) return;
+    await (db.update(db.threads)..where((t) => t.rootId.isIn(gone))).write(
+      const ThreadsCompanion(
+        isFollowing: Value(false),
+        unreadReplies: Value(0),
+        unreadMentions: Value(0),
+      ),
+    );
+  }
 
   /// Every thread of [teamId] counts as read up to its newest reply.
   Future<void> applyAllThreadsRead(String teamId) async {
@@ -673,7 +1031,20 @@ class ServerStore {
     DateTime? lastViewedAt,
     int unreadReplies = 0,
     int unreadMentions = 0,
-  }) {
+  }) async {
+    final ids = threadId != null
+        ? [threadId]
+        : [
+            for (final row in await (db.select(
+              db.threadTeams,
+            )..where((t) => t.teamId.equals(teamId))).get())
+              row.rootId,
+          ];
+    for (final id in ids) {
+      _threadChangedAt[id] = ++_generation;
+      // Marked unread since: the read is no longer to be reported.
+      if (unreadReplies > 0) await dropThreadRead(id);
+    }
     final update = db.update(db.threads);
     if (threadId != null) {
       update.where((t) => t.rootId.equals(threadId));
@@ -683,21 +1054,18 @@ class ServerStore {
         ..where(db.threadTeams.teamId.equals(teamId));
       update.where((t) => t.rootId.isInQuery(teamThreads));
     }
-    return update
-        .write(
-          ThreadsCompanion(
-            lastViewedAt: lastViewedAt == null
-                ? const Value.absent()
-                : Value(lastViewedAt),
-            unreadReplies: Value(unreadReplies),
-            unreadMentions: Value(unreadMentions),
-          ),
-        )
-        .then((_) {
-          if (unreadReplies == 0) {
-            _markRead((channelId: null, rootId: threadId ?? ''));
-          }
-        });
+    await update.write(
+      ThreadsCompanion(
+        lastViewedAt: lastViewedAt == null
+            ? const Value.absent()
+            : Value(lastViewedAt),
+        unreadReplies: Value(unreadReplies),
+        unreadMentions: Value(unreadMentions),
+      ),
+    );
+    if (unreadReplies == 0) {
+      _markRead((channelId: null, rootId: threadId ?? ''));
+    }
   }
 
   /// With [channelId], a thread not stored yet is added, as following one
@@ -841,6 +1209,7 @@ class ServerStore {
         PostRange(
           earliest: r.earliest,
           latest: r.latest,
+          confirmed: r.confirmed,
           reachesStart: r.reachesStart,
         ),
     ];
@@ -862,6 +1231,7 @@ class ServerStore {
             scopeId: scopeId,
             earliest: r.earliest,
             latest: r.latest,
+            confirmed: Value(r.confirmed),
             reachesStart: Value(r.reachesStart),
           ),
       ]);
@@ -870,12 +1240,14 @@ class ServerStore {
 
   /// Stores a page of channel posts and joins it to the cached history.
   /// [anchor] is the create time of the `before`/`after` anchor post;
-  /// [requested] the page size asked for.
+  /// [requested] the page size asked for; [newestStored] the
+  /// [newestServerPostAt] from before a newest page was asked for.
   Future<PageOutcome> applyChannelPage({
     required String channelId,
     required api.PostList page,
     required PageKind kind,
     DateTime? anchor,
+    DateTime? newestStored,
     int requested = 60,
   }) => db.transaction(() async {
     final posts = [
@@ -933,25 +1305,40 @@ class ServerStore {
             reachesStart: false,
           );
         }
-        return withNewer(ranges, anchor: newest.latest, latest: latest);
+        // Everything since the watermark confirms the stretch.
+        return withNewer(ranges, anchor: newest.confirmedEnd, latest: latest);
       }(),
     };
     await _writeRanges('channel', channelId, updated);
+    await _dropAbsentFromChannel(
+      channelId,
+      page,
+      kind: kind,
+      earliest: earliest,
+      latest: latest,
+      anchor: anchor,
+      newestStored: newestStored,
+      requested: requested,
+    );
 
-    if (kind != PageKind.before) {
+    // Only these two know every change up to their newest one.
+    if (kind == PageKind.page || (kind == PageKind.since && !capped)) {
       await _advanceWatermark(channelId, [...posts, ...others]);
     }
     return PageOutcome(stored: posts.length + others.length, capped: capped);
   });
 
   /// Stores a thread (root plus replies) and records its loaded range: the
-  /// newest replies for [PageKind.page], older ones for [PageKind.before].
-  /// [reachesStart] says the oldest reply is among them.
+  /// newest replies for [PageKind.page], older ones than [anchor] for
+  /// [PageKind.before]. [reachesStart] says the oldest reply is among them;
+  /// [newestStored] is as in [applyChannelPage].
   Future<void> applyThreadPage({
     required String rootId,
     required api.PostList page,
     PageKind kind = PageKind.page,
     bool reachesStart = false,
+    DateTime? anchor,
+    DateTime? newestStored,
   }) => db.transaction(() async {
     final posts = [
       for (final p in (page.posts ?? const {}).values)
@@ -984,7 +1371,196 @@ class ServerStore {
         reachesStart: reachesStart,
       ),
     });
+    await _dropAbsentFromThread(
+      rootId,
+      page,
+      kind: kind,
+      earliest: earliest,
+      anchor: anchor,
+      newestStored: newestStored,
+    );
   });
+
+  /// The create time of the newest message the server gave for a channel or
+  /// thread: what a newest page asked for now is sure to cover.
+  Future<DateTime?> newestServerPostAt({
+    String? channelId,
+    String? rootId,
+  }) async {
+    final newest = db.posts.createAt.max();
+    final query = db.selectOnly(db.posts)
+      ..addColumns([newest])
+      ..where(
+        db.posts.sendState.isNull() &
+            db.posts.type.equals(ephemeralType).not() &
+            (rootId != null
+                ? db.posts.rootId.equals(rootId)
+                : db.posts.channelId.equals(channelId!)),
+      );
+    final ms = await query.map((row) => row.read(newest)).getSingle();
+    return ms == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
+  }
+
+  Future<void> _dropAbsentFromChannel(
+    String channelId,
+    api.PostList page, {
+    required PageKind kind,
+    required DateTime? earliest,
+    required DateTime? latest,
+    required DateTime? anchor,
+    required DateTime? newestStored,
+    required int requested,
+  }) async {
+    // An answer without messages proves nothing about any stretch.
+    if (earliest == null || latest == null) return;
+    // A short page is only the last one if the server names nothing before
+    // it, and hides nothing for the licence.
+    final toStart =
+        page.order.length < requested &&
+        (page.prevPostId ?? '').isEmpty &&
+        page.firstInaccessiblePostTime == null;
+    // Both ends are left out: a post of the same millisecond may be on the
+    // neighbouring page.
+    final (DateTime? after, DateTime? before) = switch (kind) {
+      PageKind.page => (toStart ? null : earliest, newestStored?.add(_tick)),
+      PageKind.before => (toStart ? null : earliest, anchor),
+      PageKind.after => (anchor, latest),
+      PageKind.around => (earliest, latest),
+      PageKind.since => (null, null),
+    };
+    if (before == null) return;
+    // With collapsed threads a channel page lists first messages only.
+    final crt = await db.collapsedThreads();
+    await _dropAbsent(
+      page,
+      inConversation: (p) => p.channelId.equals(channelId),
+      judged: (p) => crt ? p.rootId.equals('') : const Constant(true),
+      after: after,
+      before: before,
+    );
+  }
+
+  Future<void> _dropAbsentFromThread(
+    String rootId,
+    api.PostList page, {
+    required PageKind kind,
+    required DateTime? earliest,
+    required DateTime? anchor,
+    required DateTime? newestStored,
+  }) async {
+    // Only an answer that holds the first message is this thread's.
+    if (!(page.posts?.containsKey(rootId) ?? false)) return;
+    final toStart =
+        page.hasNext == false && page.firstInaccessiblePostTime == null;
+    if (!toStart && earliest == null) return;
+    final before = kind == PageKind.before ? anchor : newestStored?.add(_tick);
+    if (before == null) return;
+    await _dropAbsent(
+      page,
+      inConversation: (p) => p.rootId.equals(rootId) | p.id.equals(rootId),
+      judged: (p) => p.rootId.equals(rootId),
+      after: toStart ? null : earliest,
+      before: before,
+    );
+    final replies = page.posts![rootId]!.replyCount;
+    if (replies != null) {
+      await (db.update(db.threads)..where((t) => t.rootId.equals(rootId)))
+          .write(ThreadsCompanion(replyCount: Value(replies)));
+    }
+  }
+
+  static const _tick = Duration(milliseconds: 1);
+
+  /// A contiguous page is the truth for the stretch it covers: a message
+  /// stored there that it leaves out was deleted while no event could say.
+  Future<void> _dropAbsent(
+    api.PostList page, {
+    required Expression<bool> Function($PostsTable p) inConversation,
+    required Expression<bool> Function($PostsTable p) judged,
+    required DateTime? after,
+    required DateTime before,
+  }) async {
+    final present = {...page.order, ...?page.posts?.keys};
+    final gone =
+        await (db.select(db.posts)..where(
+              (p) =>
+                  inConversation(p) &
+                  judged(p) &
+                  p.id.isNotIn(present) &
+                  p.sendState.isNull() &
+                  p.deleteAt.isNull() &
+                  p.type.isNotIn(const [ephemeralType, burnOnReadType]) &
+                  p.createAt.isSmallerThanValue(before.millisecondsSinceEpoch) &
+                  (after == null
+                      ? const Constant(true)
+                      : p.createAt.isBiggerThanValue(
+                          after.millisecondsSinceEpoch,
+                        )),
+            ))
+            .get();
+    if (gone.isEmpty) return;
+    // When it was deleted is unknown. Later than every deletion stored, so
+    // an open conversation keeps a placeholder for it.
+    final last = db.posts.deleteAt.max();
+    final lastDeleted =
+        await (db.selectOnly(db.posts)
+              ..addColumns([last])
+              ..where(inConversation(db.posts)))
+            .map((row) => row.read(last))
+            .getSingle();
+    var at = DateTime.fromMillisecondsSinceEpoch(
+      lastDeleted ?? 0,
+      isUtc: true,
+    ).add(_tick);
+    for (final p in page.posts?.values ?? const <api.Post>[]) {
+      if (p.updateAt case final t? when t.isAfter(at)) at = t;
+    }
+    await _markGone(gone, at, concluded: true);
+  }
+
+  /// Keeps the rows as placeholders. A first message takes its replies and
+  /// its thread along: the server deletes those without saying so. One only
+  /// [concluded] from an answer comes back if the server sends it again (see
+  /// [postIsCurrent]).
+  Future<void> _markGone(
+    List<PostRow> rows,
+    DateTime at, {
+    bool concluded = false,
+  }) async {
+    final gone = _emptied.copyWith(
+      deleteAt: Value(at),
+      updateAt: Value(concluded ? null : at),
+    );
+    await (db.update(
+      db.posts,
+    )..where((p) => p.id.isIn([for (final r in rows) r.id]))).write(gone);
+    await _dropThreads([
+      for (final r in rows)
+        if (r.rootId.isEmpty) r.id,
+    ], gone);
+  }
+
+  Future<void> _dropThreads(List<String> rootIds, PostsCompanion gone) async {
+    if (rootIds.isEmpty) return;
+    await (db.update(
+      db.posts,
+    )..where((p) => p.rootId.isIn(rootIds) & p.deleteAt.isNull())).write(gone);
+    await (db.delete(db.threads)..where((t) => t.rootId.isIn(rootIds))).go();
+    await (db.delete(
+      db.threadTeams,
+    )..where((t) => t.rootId.isIn(rootIds))).go();
+  }
+
+  static const _emptied = PostsCompanion(
+    message: Value(''),
+    propsJson: Value(null),
+    metadataJson: Value(null),
+    fileCount: Value(0),
+    reactionCount: Value(0),
+    replyCount: Value(0),
+  );
 
   Future<void> applyChannelStats(String channelId, int memberCount) =>
       (db.update(db.channels)..where((c) => c.id.equals(channelId))).write(
@@ -1046,7 +1622,10 @@ class ServerStore {
     }
     final posts = [
       for (final p in all)
-        if (p.originalId?.isNotEmpty != true) p,
+        if (p.originalId?.isNotEmpty != true &&
+            !_deletedUnseen.contains(p.id) &&
+            !_deletedUnseen.contains(p.rootId))
+          p,
     ];
     if (posts.isEmpty) return;
     await _upsertPostRows(posts);
@@ -1198,19 +1777,15 @@ class ServerStore {
               reactionCompanion(r),
       ], mode: InsertMode.insertOrIgnore);
     });
-    final deleted = posts.where((p) => p.deleteAt != null).toList();
-    if (deleted.isNotEmpty) {
-      await (db.update(
-        db.posts,
-      )..where((p) => p.id.isIn(deleted.map((p) => p.id!).toList()))).write(
-        const PostsCompanion(
-          message: Value(''),
-          propsJson: Value(null),
-          metadataJson: Value(null),
-          fileCount: Value(0),
-          reactionCount: Value(0),
-        ),
-      );
+    for (final p in posts) {
+      if (p.deleteAt case final at?) {
+        await (db.update(db.posts)..where((row) => row.id.equals(p.id!))).write(
+          _emptied.copyWith(replyCount: const Value.absent()),
+        );
+        if (p.rootId?.isEmpty ?? true) {
+          await _dropThreads([p.id!], _emptied.copyWith(deleteAt: Value(at)));
+        }
+      }
     }
   }
 
@@ -1224,29 +1799,38 @@ class ServerStore {
       return;
     }
     final channelId = post.channelId!;
-    final known = await (db.select(
-      db.posts,
-    )..where((p) => p.id.equals(post.id!))).getSingleOrNull();
-    // A channel list fetched before the event may already count the post:
-    // its last-post time, read before this post raises it, says so.
-    final channelBefore = await (db.select(
-      db.channels,
-    )..where((c) => c.id.equals(channelId))).getSingleOrNull();
-    final counted =
-        channelBefore?.lastPostAt?.isBefore(post.createAt!) == false;
     await _upsertPosts([post]);
     if (mentionsMe && !fromSelf) {
       await _prependToList(PostListNames.mentions, post.id!);
     }
-    // A replayed event (after a resumed connection) is already counted.
-    if (known != null) return;
-    final ranges = await rangesFor('channel', channelId);
-    await _writeRanges(
-      'channel',
-      channelId,
-      withLivePost(ranges, post.createAt!),
-    );
     final isRoot = post.rootId == null || post.rootId!.isEmpty;
+    await _extendRange('channel', channelId, post.createAt!);
+    // A thread never loaded has no range to extend.
+    if (!isRoot) {
+      await _extendRange('thread', post.rootId!, post.createAt!, known: true);
+    }
+    final live = _livePosts.putIfAbsent(channelId, () => {});
+    // A replayed event (after a resumed connection) is already counted.
+    if (live.containsKey(post.id)) return;
+    // A fetched answer may include it already: its newest post says so.
+    bool includes(DateTime? newest) =>
+        newest?.isBefore(post.createAt!) == false;
+    final counted = includes(_messagesCounted[channelId]);
+    final mention =
+        mentionsMe && !fromSelf && !includes(_mentionsCounted[channelId]);
+    final urgent =
+        mention &&
+        isRoot &&
+        post.metadata?.priority?.priority == api.PostPriorityPriority.urgent;
+    live[post.id!] = (
+      generation: ++_generation,
+      at: post.createAt!,
+      root: isRoot,
+      counts: !isJoinLeave(post.type),
+      mention: mention,
+      urgent: urgent,
+    );
+    if (live.length > _livePostsKept) live.remove(live.keys.first);
     final channel = await (db.select(
       db.channels,
     )..where((c) => c.id.equals(channelId))).getSingleOrNull();
@@ -1270,10 +1854,7 @@ class ServerStore {
     // when the user posts in it.
     if (fromSelf && !mine.manuallyUnread) {
       await markViewed(channelId, at: post.createAt!);
-    } else if (mentionsMe && !fromSelf) {
-      final urgent =
-          isRoot &&
-          post.metadata?.priority?.priority == api.PostPriorityPriority.urgent;
+    } else if (mention) {
       await (db.update(
         db.myChannels,
       )..where((m) => m.channelId.equals(channelId))).write(
@@ -1284,17 +1865,18 @@ class ServerStore {
         ),
       );
     }
-    if (post.rootId case final rootId? when rootId.isNotEmpty) {
-      final threadRanges = await rangesFor('thread', rootId);
-      if (threadRanges.isNotEmpty) {
-        await _writeRanges(
-          'thread',
-          rootId,
-          withLivePost(threadRanges, post.createAt!),
-        );
-      }
-    }
   });
+
+  Future<void> _extendRange(
+    String scope,
+    String scopeId,
+    DateTime at, {
+    bool known = false,
+  }) async {
+    final ranges = await rangesFor(scope, scopeId);
+    if (known && ranges.isEmpty) return;
+    await _writeRanges(scope, scopeId, withLivePost(ranges, at));
+  }
 
   /// Posts a search found, with the channels and people needed to show
   /// them. They stay outside any channel's loaded history.
@@ -1374,34 +1956,14 @@ class ServerStore {
   }
 
   /// Keeps the row as a placeholder until the channel is reopened.
-  Future<void> applyDelete(
-    String postId, {
-    required DateTime at,
-  }) => db.transaction(() async {
-    final row = await post(postId);
-    if (row == null || row.deleteAt != null) return;
-    await _replyGone(row);
-    final gone = PostsCompanion(
-      deleteAt: Value(at),
-      message: const Value(''),
-      propsJson: const Value(null),
-      metadataJson: const Value(null),
-      fileCount: const Value(0),
-      reactionCount: const Value(0),
-      replyCount: const Value(0),
-    );
-    await (db.update(db.posts)..where((p) => p.id.equals(postId))).write(gone);
-    if (row.rootId.isNotEmpty) return;
-    // The server deletes the replies with their root but sends no
-    // event for them.
-    await (db.update(
-      db.posts,
-    )..where((p) => p.rootId.equals(postId) & p.deleteAt.isNull())).write(gone);
-    await (db.delete(db.threads)..where((t) => t.rootId.equals(postId))).go();
-    await (db.delete(
-      db.threadTeams,
-    )..where((t) => t.rootId.equals(postId))).go();
-  });
+  Future<void> applyDelete(String postId, {required DateTime at}) =>
+      db.transaction(() async {
+        final row = await post(postId);
+        if (row == null) return;
+        if (row.deleteAt != null && row.updateAt != null) return;
+        await _replyGone(row);
+        await _markGone([row], at);
+      });
 
   /// The server sends no thread update when a reply goes, so its root
   /// and thread count one reply less here, as the official app does.
@@ -1499,31 +2061,74 @@ class ServerStore {
 
   /// The channel counts as read up to [at], by default up to its newest
   /// message: the member counters catch up with the channel's, which is
-  /// what the server does on `view`.
+  /// what the server does on `view`. Messages known to be newer than [at]
+  /// stay unread, and the last view only moves forward.
   Future<void> markViewed(String channelId, {DateTime? at}) =>
       db.transaction(() async {
         _changed(channelId);
         final channel = await (db.select(
           db.channels,
         )..where((c) => c.id.equals(channelId))).getSingleOrNull();
-        if (channel == null) return;
+        final mine = await (db.select(
+          db.myChannels,
+        )..where((m) => m.channelId.equals(channelId))).getSingleOrNull();
+        if (channel == null || mine == null) return;
         final viewedAt = at ?? await db.newestPostAt(channelId: channelId);
+        final newer = at == null
+            ? const <PostRow>[]
+            : [
+                for (final p
+                    in await (db.select(db.posts)..where(
+                          (p) =>
+                              p.channelId.equals(channelId) &
+                              p.createAt.isBiggerThanValue(
+                                at.millisecondsSinceEpoch,
+                              ) &
+                              p.sendState.isNull() &
+                              p.type.equals(ephemeralType).not(),
+                        ))
+                        .get())
+                  if (!isJoinLeave(p.type)) p,
+              ];
+        // What is left unread of the [total], never more than before.
+        int read(int total, int was, int left) =>
+            left == 0 ? total : math.max(was, total - left);
+        final roots = newer.where((p) => p.rootId.isEmpty).length;
+        final mentions = [
+          for (final p
+              in (_livePosts[channelId] ?? const <String, _LivePost>{}).values)
+            if (at != null && p.mention && p.at.isAfter(at)) p,
+        ];
+        final forward =
+            viewedAt != null && mine.lastViewedAt?.isAfter(viewedAt) != true;
         await (db.update(
           db.myChannels,
         )..where((m) => m.channelId.equals(channelId))).write(
           MyChannelsCompanion(
-            lastViewedAt: viewedAt == null
-                ? const Value.absent()
-                : Value(viewedAt),
-            msgCount: Value(channel.totalMsgCount),
-            msgCountRoot: Value(channel.totalMsgCountRoot),
-            mentionCount: const Value(0),
-            mentionCountRoot: const Value(0),
-            urgentMentionCount: const Value(0),
+            lastViewedAt: forward ? Value(viewedAt) : const Value.absent(),
+            msgCount: Value(
+              read(channel.totalMsgCount, mine.msgCount, newer.length),
+            ),
+            msgCountRoot: Value(
+              read(channel.totalMsgCountRoot, mine.msgCountRoot, roots),
+            ),
+            mentionCount: Value(math.min(mine.mentionCount, mentions.length)),
+            mentionCountRoot: Value(
+              math.min(
+                mine.mentionCountRoot,
+                mentions.where((p) => p.root).length,
+              ),
+            ),
+            urgentMentionCount: Value(
+              math.min(
+                mine.urgentMentionCount,
+                mentions.where((p) => p.urgent).length,
+              ),
+            ),
             manuallyUnread: const Value(false),
           ),
         );
-        _markRead((channelId: channelId, rootId: null));
+        if (newer.isEmpty) _markRead((channelId: channelId, rootId: null));
       });
 
   /// Our own new post: an ordinary post row keyed by its pending id, so the
@@ -1595,11 +2200,13 @@ class ServerStore {
   ) async {
     final ranges = await rangesFor('channel', channelId);
     final newest = newestRange(ranges);
-    if (newest != null && newest != PostRange.empty) {
+    if (newest != null && newest.confirmedEnd.millisecondsSinceEpoch > 0) {
       await (db.update(db.myChannels)..where(
             (m) => m.channelId.equals(channelId) & m.postsFetchedAt.isNull(),
           ))
-          .write(MyChannelsCompanion(postsFetchedAt: Value(newest.latest)));
+          .write(
+            MyChannelsCompanion(postsFetchedAt: Value(newest.confirmedEnd)),
+          );
     }
     await _writeRanges('channel', channelId, withLivePost(ranges, at));
     if (rootId.isEmpty) return;
@@ -1860,13 +2467,23 @@ class ServerStore {
 
   /// After "Mark as unread": the server's counts, and no automatic read
   /// until the channel is opened again.
-  Future<void> applyMarkedUnread(api.ChannelMember member) =>
+  Future<void> applyMarkedUnread(api.ChannelMember member, {int? startedAt}) =>
       db.transaction(() async {
-        if (member.channelId == null) return;
-        await applyChannelMember(member);
-        await (db.update(db.myChannels)
-              ..where((m) => m.channelId.equals(member.channelId!)))
-            .write(const MyChannelsCompanion(manuallyUnread: Value(true)));
+        final id = member.channelId;
+        if (id == null) return;
+        _changed(id);
+        await dropChannelRead(id);
+        final answer = startedAt == null
+            ? myChannelCompanion(member)
+            : _withMentions(
+                myChannelCompanion(member),
+                _missingFrom(id, startedAt, _messagesCounted[id]),
+              );
+        await db
+            .into(db.myChannels)
+            .insertOnConflictUpdate(
+              answer.copyWith(manuallyUnread: const Value(true)),
+            );
       });
 
   static const _recentEmojiKey = 'recent_emoji';

@@ -68,39 +68,36 @@ void main() {
     runner.close();
   });
 
-  test(
-    'a state-reporting job asked for while running runs again after it',
-    () async {
-      final runner = SyncRunner();
-      final starts = <int>[];
-      final gates = [Completer<void>(), Completer<void>()];
-      Future<void> ask() => runner.enqueue(
-        SyncJob(
-          key: 'view',
-          reportsState: true,
-          run: () async {
-            starts.add(starts.length);
-            await gates[starts.length - 1].future;
-          },
-        ),
-      );
-      final first = ask();
-      await Future<void>.delayed(Duration.zero);
-      final second = ask();
-      final third = ask();
-      await Future<void>.delayed(Duration.zero);
-      expect(starts, [0], reason: 'never two at once');
-      gates[0].complete();
-      await first;
-      await Future<void>.delayed(Duration.zero);
-      expect(starts, [0, 1]);
-      gates[1].complete();
-      await Future.wait([second, third]);
-      await Future<void>.delayed(Duration.zero);
-      expect(starts, [0, 1], reason: 'two asks while running run once more');
-      runner.close();
-    },
-  );
+  test('a rerun job asked for while running runs again after it', () async {
+    final runner = SyncRunner();
+    final starts = <int>[];
+    final gates = [Completer<void>(), Completer<void>()];
+    Future<void> ask() => runner.enqueue(
+      SyncJob(
+        key: 'view',
+        rerun: true,
+        run: () async {
+          starts.add(starts.length);
+          await gates[starts.length - 1].future;
+        },
+      ),
+    );
+    final first = ask();
+    await Future<void>.delayed(Duration.zero);
+    final second = ask();
+    final third = ask();
+    await Future<void>.delayed(Duration.zero);
+    expect(starts, [0], reason: 'never two at once');
+    gates[0].complete();
+    await first;
+    await Future<void>.delayed(Duration.zero);
+    expect(starts, [0, 1]);
+    gates[1].complete();
+    await Future.wait([second, third]);
+    await Future<void>.delayed(Duration.zero);
+    expect(starts, [0, 1], reason: 'two asks while running run once more');
+    runner.close();
+  });
 
   test('a plain job asked for while running joins it', () async {
     final runner = SyncRunner();

@@ -26,7 +26,6 @@ import '../models/channel_stats.dart';
 import '../models/ordered_sidebar_categories.dart';
 import '../models/post_api_v4_channels_members_user_id_mark_read_response.dart';
 import '../models/post_api_v4_channels_members_user_id_view_response.dart';
-import '../models/post_api_v4_channels_search_response.dart';
 import '../models/post_list.dart';
 import '../models/put_api_v4_users_user_id_teams_team_id_read_response.dart';
 import '../models/sidebar_category.dart';
@@ -69,7 +68,7 @@ abstract class ChannelsClient {
   Future<Channel> createGroupChannel({@Body() required List<String> body});
 
   @POST('/api/v4/channels/search')
-  Future<PostApiV4ChannelsSearchResponse> searchAllChannels({
+  Future<List<Channel>> searchAllChannels({
     @Body() required ApiV4ChannelsSearchRequestBody body,
     @Query('system_console') bool? systemConsole = true,
   });

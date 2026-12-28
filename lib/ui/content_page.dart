@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matterleast/app/platform.dart';
 import 'package:matterleast/profiling/profile_recorder.dart';
 import 'package:matterleast/ui/conversation_route.dart';
+import 'package:matterleast/ui/esc_closes_page.dart';
 import 'package:matterleast/ui/focus_region.dart';
 import 'package:matterleast/ui/progress_slot.dart';
 import 'package:matterleast/ui/slide_route.dart';
@@ -72,7 +73,11 @@ class ContentPage extends StatelessWidget {
           bottom: slot,
         ),
       ),
-      body: SlidingBody(child: focusRegion ? FocusRegion(child: body) : body),
+      body: EscClosesPage(
+        child: SlidingBody(
+          child: focusRegion ? FocusRegion(child: body) : body,
+        ),
+      ),
     );
   }
 }

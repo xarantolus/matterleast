@@ -52,11 +52,11 @@ class SyncJob {
     this.owner,
     this.visible = true,
     this.quiet = false,
-    this.reportsState = false,
+    this.rerun = false,
   });
 
   /// Jobs with the same key coalesce: a second enqueue while one is queued
-  /// or running shares its outcome.
+  /// or running shares its outcome, unless it asks for a [rerun].
   final String key;
   final Future<void> Function() run;
   final SyncPriority priority;
@@ -75,9 +75,9 @@ class SyncJob {
   /// refreshing: a retry nobody asked for, which may wait for a timeout.
   final bool quiet;
 
-  /// Tells the server the current state (a read mark): asked for again while
-  /// running, it runs once more afterwards instead of joining the older run.
-  final bool reportsState;
+  /// Must start after it was asked for (a read mark, a catch-up after lost
+  /// events): while the key is running it runs once more afterwards.
+  final bool rerun;
 }
 
 class _Queued {
@@ -140,8 +140,7 @@ class SyncRunner {
       return Future.error(cause);
     }
     final running = _running[job.key];
-    final existing =
-        _queuedByKey[job.key] ?? (job.reportsState ? null : running);
+    final existing = _queuedByKey[job.key] ?? (job.rerun ? null : running);
     if (existing != null) {
       if (job.visible && !job.quiet && !existing.shown) {
         existing.shown = true;

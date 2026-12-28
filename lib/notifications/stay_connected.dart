@@ -109,7 +109,7 @@ LiveNotifications watchServer(
   unawaited(check.run().catchError((Object _) {}));
   return LiveNotifications(
     applied: session.connection.applied,
-    caughtUp: session.connection.caughtUp,
+    caughtUp: session.connection.entered,
     check: ({required afterGap}) => check.run(refresh: false, fetch: afterGap),
   )..start();
 }
