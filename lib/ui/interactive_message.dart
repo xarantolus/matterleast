@@ -19,6 +19,7 @@ import 'package:matterleast/ui/markdown/post_environment.dart';
 import 'package:matterleast/ui/markdown/show_more.dart';
 import 'package:matterleast/ui/motion.dart';
 import 'package:matterleast/ui/sheet_header.dart';
+import 'package:matterleast/ui/smooth_clip.dart';
 import 'package:matterleast/ui/tokens.dart';
 
 const _good = Color(0xFF339970);
@@ -298,7 +299,7 @@ class _Image extends StatelessWidget {
               ColoredBox(color: context.tokens.codeBackground),
         );
         Widget shown = b.person
-            ? ClipOval(child: image)
+            ? SmoothClip(child: image)
             : ClipRRect(borderRadius: BorderRadius.circular(4), child: image);
         shown = Semantics(
           image: true,

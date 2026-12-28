@@ -10,6 +10,8 @@ import 'package:matterleast/screens/root/open_panes.dart';
 import 'package:matterleast/ui/incoming_call_banners.dart';
 import 'package:matterleast/ui/initials_badge.dart';
 import 'package:matterleast/ui/motion.dart';
+import 'package:matterleast/ui/picture_decoding.dart';
+import 'package:matterleast/ui/smooth_clip.dart';
 import 'package:matterleast/ui/tokens.dart';
 
 /// Keeps the banner above every route of the navigator below it, as an
@@ -257,12 +259,11 @@ class _Picture extends StatelessWidget {
     );
     final bytes = notice.avatar;
     if (bytes == null) return fallback;
-    return ClipOval(
-      child: Image.memory(
-        bytes,
+    return SmoothClip(
+      child: Image(
+        image: smallPicture(context, MemoryImage(bytes), _size),
         width: _size,
         height: _size,
-        cacheWidth: (_size * MediaQuery.devicePixelRatioOf(context)).round(),
         errorBuilder: (_, _, _) => fallback,
       ),
     );
