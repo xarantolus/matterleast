@@ -6,6 +6,7 @@ import 'package:matterleast/app/platform.dart';
 import 'package:matterleast/data/images/image_rules.dart';
 import 'package:matterleast/ui/clickable.dart';
 import 'package:matterleast/ui/picture_decoding.dart';
+import 'package:matterleast/ui/play_while_seen.dart';
 import 'package:matterleast/ui/tokens.dart';
 
 /// An image in a message or link preview, in a box the caller sized
@@ -81,20 +82,25 @@ class _ServerImageState extends ConsumerState<ServerImage> {
         .round();
     final placeholder =
         widget.placeholder ?? _Box(width: widget.width, height: widget.height);
-    return Image(
-      key: ValueKey(url),
-      image: ResizeImage(
-        CachedNetworkImageProvider(url.toString(), cacheManager: caches.media),
-        width: pixels,
+    return PlayWhileSeen(
+      child: Image(
+        key: ValueKey(url),
+        image: ResizeImage(
+          CachedNetworkImageProvider(
+            url.toString(),
+            cacheManager: caches.media,
+          ),
+          width: pixels,
+        ),
+        width: widget.width,
+        height: widget.height,
+        fit: widget.fit,
+        gaplessPlayback: true,
+        semanticLabel: widget.semanticLabel,
+        frameBuilder: (context, child, frame, synchronous) =>
+            frame == null && !synchronous ? placeholder : child,
+        errorBuilder: (context, error, stack) => _unavailable,
       ),
-      width: widget.width,
-      height: widget.height,
-      fit: widget.fit,
-      gaplessPlayback: true,
-      semanticLabel: widget.semanticLabel,
-      frameBuilder: (context, child, frame, synchronous) =>
-          frame == null && !synchronous ? placeholder : child,
-      errorBuilder: (context, error, stack) => _unavailable,
     );
   }
 

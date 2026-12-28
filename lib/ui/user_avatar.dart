@@ -6,6 +6,7 @@ import 'package:matterleast/data/images/image_rules.dart';
 import 'package:matterleast/domain/quick_switch.dart';
 import 'package:matterleast/ui/initials_badge.dart';
 import 'package:matterleast/ui/picture_decoding.dart';
+import 'package:matterleast/ui/play_while_seen.dart';
 import 'package:matterleast/ui/smooth_clip.dart';
 
 /// A person's round profile picture from their server, with their initials
@@ -55,21 +56,23 @@ class UserAvatar extends ConsumerWidget {
     return SmoothClip(
       child: SizedBox.square(
         dimension: size,
-        child: Image(
-          image: smallPicture(
-            context,
-            CachedNetworkImageProvider(
-              url.toString(),
-              cacheManager: caches.identity,
+        child: PlayWhileSeen(
+          child: Image(
+            image: smallPicture(
+              context,
+              CachedNetworkImageProvider(
+                url.toString(),
+                cacheManager: caches.identity,
+              ),
+              size,
             ),
-            size,
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            excludeFromSemantics: true,
+            frameBuilder: (context, child, frame, synchronous) =>
+                frame == null && !synchronous ? badge : child,
+            errorBuilder: (context, error, stack) => badge,
           ),
-          fit: BoxFit.cover,
-          gaplessPlayback: true,
-          excludeFromSemantics: true,
-          frameBuilder: (context, child, frame, synchronous) =>
-              frame == null && !synchronous ? badge : child,
-          errorBuilder: (context, error, stack) => badge,
         ),
       ),
     );

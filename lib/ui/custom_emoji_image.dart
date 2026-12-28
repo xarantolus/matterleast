@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matterleast/app/image_providers.dart';
 import 'package:matterleast/data/images/image_rules.dart';
 import 'package:matterleast/ui/picture_decoding.dart';
+import 'package:matterleast/ui/play_while_seen.dart';
 
 /// A server's custom emoji in a fixed square, so text around it never
 /// moves when the image arrives. Shows [fallback] (usually the literal
@@ -34,21 +35,23 @@ class CustomEmojiImage extends ConsumerWidget {
     return Semantics(
       image: true,
       child: RepaintBoundary(
-        child: Image(
-          image: smallPicture(
-            context,
-            CachedNetworkImageProvider(
-              url.toString(),
-              cacheManager: caches.identity,
+        child: PlayWhileSeen(
+          child: Image(
+            image: smallPicture(
+              context,
+              CachedNetworkImageProvider(
+                url.toString(),
+                cacheManager: caches.identity,
+              ),
+              size,
             ),
-            size,
+            width: size,
+            height: size,
+            fit: BoxFit.contain,
+            gaplessPlayback: true,
+            excludeFromSemantics: true,
+            errorBuilder: (context, error, stack) => fallback,
           ),
-          width: size,
-          height: size,
-          fit: BoxFit.contain,
-          gaplessPlayback: true,
-          excludeFromSemantics: true,
-          errorBuilder: (context, error, stack) => fallback,
         ),
       ),
     );
