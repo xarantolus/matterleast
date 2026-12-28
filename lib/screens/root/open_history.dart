@@ -7,13 +7,17 @@ import 'package:matterleast/domain/open_history.dart';
 import 'package:matterleast/domain/panes.dart';
 import 'package:matterleast/domain/quick_switch.dart';
 import 'package:matterleast/domain/rail.dart';
+import 'package:matterleast/domain/search_visit.dart';
 import 'package:matterleast/log.dart';
 import 'package:matterleast/screens/channel/reading_places.dart';
 import 'package:matterleast/screens/open_channel.dart';
 import 'package:matterleast/screens/place_view.dart';
 import 'package:matterleast/screens/root/open_panes.dart';
+import 'package:matterleast/screens/root/place_reconciler.dart';
 import 'package:matterleast/screens/root/rail_selection.dart';
 import 'package:matterleast/screens/root/root_providers.dart';
+import 'package:matterleast/screens/search/open_search.dart';
+import 'package:matterleast/screens/search/search_keeper.dart';
 import 'package:matterleast/screens/search/search_providers.dart';
 import 'package:matterleast/ui/conversation_route.dart';
 import 'package:matterleast/ui/slide_route.dart';
@@ -30,6 +34,9 @@ OpenHistory<Location> openHistory(Ref ref) =>
 /// beside its channel is on top unless the history is at the channel, as
 /// after a link in the thread moved the channel.
 Location shownLocation(ProviderContainer container) {
+  if (openSearchPage(container) case final search?) {
+    return Location(place: search.place, search: search);
+  }
   final beside = _channelBeside(container);
   final current = container.read(openHistoryProvider).current?.conversation;
   final onTop = conversationToSave(
@@ -98,15 +105,27 @@ SlideRoute<dynamic>? _pageOver(ProviderContainer container) {
   return page is ConversationRoute ? null : page;
 }
 
+/// The search on top of the conversations, once it has searched.
+SearchVisit? openSearchPage(ProviderContainer container) {
+  final search = _pageOver(container)?.search;
+  return (search?.searched ?? false) ? search : null;
+}
+
 ConversationKey _keyOf(SavedConversation c) =>
     (url: c.url, channelId: c.channelId, rootId: c.rootId);
 
 /// Records where the user is, before they go elsewhere.
-void settleLocation(ProviderContainer container) => settleHistory(
-  container.read(openHistoryProvider),
-  shownLocation(container),
-  past: _readPast(container),
-);
+void settleLocation(ProviderContainer container) {
+  final shown = shownLocation(container);
+  if (shown.search case final search?) {
+    container.read(searchKeeperProvider).keep(container, search);
+  }
+  settleHistory(
+    container.read(openHistoryProvider),
+    shown,
+    past: _readPast(container),
+  );
+}
 
 /// Goes one entry back or forward through the normal open path.
 Future<void> stepHistory(
@@ -127,7 +146,10 @@ Future<void> stepHistory(
   final page = _pageOver(container);
   final move = historyMove(
     forward: forward,
-    pageOnTop: page != null && page.view == null,
+    pageOnTop:
+        page != null &&
+        page.view == null &&
+        (page.search == null || page.search != history.current?.search),
     shown: shown,
     current: history.current,
   );
@@ -183,6 +205,21 @@ void _show(
   required Location? leaving,
   required bool forward,
 }) {
+  if (entry.search case final search?) {
+    final pages = container.read(conversationRoutesProvider).stack;
+    if (!forward &&
+        leaving != null &&
+        pages.length > 1 &&
+        pages[pages.length - 2].search == search) {
+      // What was picked opened over it, so it is still as it was.
+      navigator.pop();
+      return;
+    }
+    container.read(placeReconcilerProvider).selectKeepingOpen(entry.place);
+    closePages(navigator);
+    unawaited(reopenSearch(navigator, search));
+    return;
+  }
   final conversation = entry.conversation;
   if (conversation == null) {
     container.read(railSelectionProvider.notifier).select(entry.place);

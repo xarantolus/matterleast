@@ -6,6 +6,7 @@ import 'package:matterleast/app/keyboard_shortcuts.dart';
 import 'package:matterleast/domain/channel_list.dart';
 import 'package:matterleast/domain/inbox.dart';
 import 'package:matterleast/domain/rail.dart';
+import 'package:matterleast/domain/search_visit.dart';
 import 'package:matterleast/screens/channel_info/people_picker_screen.dart';
 import 'package:matterleast/screens/home/home_providers.dart';
 import 'package:matterleast/screens/open_channel.dart';
@@ -14,7 +15,7 @@ import 'package:matterleast/screens/root/open_panes.dart';
 import 'package:matterleast/screens/root/rail_selection.dart';
 import 'package:matterleast/screens/root/rail_switch.dart';
 import 'package:matterleast/screens/root/root_providers.dart';
-import 'package:matterleast/screens/search/search_results_screen.dart';
+import 'package:matterleast/screens/search/open_search.dart';
 import 'package:matterleast/screens/settings/settings_page.dart';
 import 'package:matterleast/screens/you/you_page.dart';
 
@@ -122,10 +123,14 @@ class RootShortcuts extends ConsumerWidget {
     final teams = target == null
         ? const <RailTeam>[]
         : ref.read(railTeamsProvider(target.url)).value ?? const [];
-    openMessageSearch(
-      context,
-      url: target?.url,
-      teamId: target == null ? '' : shownTeam(target, teams) ?? '',
+    unawaited(
+      openSearch(
+        Navigator.of(context),
+        SearchVisit(
+          url: target?.url,
+          teamId: target == null ? '' : shownTeam(target, teams) ?? '',
+        ),
+      ),
     );
   }
 

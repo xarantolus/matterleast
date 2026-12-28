@@ -15,16 +15,19 @@ import 'package:matterleast/app/image_providers.dart';
 import 'package:matterleast/app/keyboard_shortcuts.dart';
 import 'package:matterleast/app/mouse_navigation.dart';
 import 'package:matterleast/app/providers.dart';
+import 'package:matterleast/data/actions/message_search.dart';
 import 'package:matterleast/data/app_db/app_database.dart';
 import 'package:matterleast/data/files/file_downloads.dart';
 import 'package:matterleast/data/images/image_rules.dart';
 import 'package:matterleast/data/images/server_image_caches.dart';
 import 'package:matterleast/data/servers/server_session.dart';
 import 'package:matterleast/data/store/server_store.dart' show PageKind;
+import 'package:matterleast/domain/inbox.dart';
 import 'package:matterleast/domain/open_history.dart';
 import 'package:matterleast/domain/post_files.dart';
 import 'package:matterleast/domain/quick_switch.dart';
 import 'package:matterleast/domain/rail.dart';
+import 'package:matterleast/domain/search_visit.dart';
 import 'package:matterleast/domain/server_entry.dart';
 import 'package:matterleast/screens/channel/channel_screen.dart';
 import 'package:matterleast/screens/gallery/gallery_screen.dart';
@@ -39,6 +42,7 @@ import 'package:matterleast/screens/root/place_reconciler.dart';
 import 'package:matterleast/screens/root/rail_selection.dart';
 import 'package:matterleast/screens/root/rail_switch.dart';
 import 'package:matterleast/screens/root/root_providers.dart';
+import 'package:matterleast/screens/search/open_search.dart';
 import 'package:matterleast/screens/search/search_providers.dart';
 import 'package:matterleast/screens/thread/thread_screen.dart';
 import 'package:matterleast/screens/threads/team_threads_screen.dart';
@@ -72,6 +76,9 @@ void main() {
   late StreamController<List<ServerEntry>> servers;
   late Map<String, StreamController<List<SwitchItem>>> items;
   late Map<String, StreamController<List<RailTeam>>> railTeams;
+
+  /// The words each search asked server A for.
+  late List<String> searches;
 
   String urlA() => serverA.url.toString();
   String urlB() => serverB.url.toString();
@@ -138,6 +145,7 @@ void main() {
       settleApp(tester, servers: [serverA, serverB], until: until);
 
   Future<void> start(WidgetTester tester, {bool panes = false}) async {
+    searches = [];
     HttpOverrides.global = null;
     (serverA, serverB, sessionA, sessionB) = (await tester.runAsync(() async {
       final a = await FakeServer.start();
@@ -184,6 +192,35 @@ void main() {
             ref.keepAlive();
             return servers.stream;
           }),
+          currentTeamProvider.overrideWith((ref, url) async => teamId),
+          messageSearchProvider.overrideWith(
+            (ref, url) => Completer<MessageSearch>().future,
+          ),
+          localPostResultsProvider.overrideWith((ref, args) async => const []),
+          serverPostResultsProvider.overrideWith((ref, args) async {
+            searches.add(args.$3);
+            return [for (var i = 40; i >= 1; i--) 'y$i'];
+          }),
+          searchPostItemsProvider.overrideWith(
+            (ref, args) => Stream.value([
+              for (var i = 40; i >= 1; i--)
+                InboxItem(
+                  serverUrl: args.$1,
+                  kind: InboxKind.saved,
+                  channelId: _yId,
+                  teamId: teamId,
+                  title: 'y',
+                  avatarName: 'y',
+                  author: 'wren',
+                  preview: 'found $i',
+                  place: null,
+                  time: DateTime.utc(2026, 10, 26, 8, i),
+                  count: 0,
+                  unread: false,
+                  postId: 'y$i',
+                ),
+            ]),
+          ),
           for (final (url, session) in [
             (urlA(), sessionA),
             (urlB(), sessionB),
@@ -1125,6 +1162,147 @@ void main() {
         await finish(tester);
         await tester.pump(Duration.zero);
       }, variant: desktop);
+    });
+  });
+
+  group('Back to the search', () {
+    Finder result(int i) => find.textContaining(RegExp('found $i\$'));
+
+    /// Searches for boats on one day and scrolls down the results; the
+    /// answer is the result to pick and where it is.
+    Future<(Finder, double)> search(WidgetTester tester) async {
+      unawaited(
+        openSearch(navigator(tester), SearchVisit(url: urlA(), teamId: teamId)),
+      );
+      await settle(tester);
+      await tester.enterText(find.byType(TextField).last, 'boats');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await settle(tester);
+      await tester.ensureVisible(find.text('On'));
+      await tester.pump();
+      await tester.tap(find.text('On'));
+      await settle(tester);
+      await tester.tap(find.text('OK'));
+      await settle(tester, until: () => result(40).evaluate().isNotEmpty);
+      expect(result(40), findsOneWidget);
+      await tester.drag(result(40), const Offset(0, -900));
+      await settle(tester);
+      expect(result(40), findsNothing);
+      for (var i = 39; i >= 1; i--) {
+        final row = result(i).hitTestable();
+        if (row.evaluate().isEmpty) continue;
+        final top = tester.getTopLeft(row).dy;
+        if (top > 300) return (row, top);
+      }
+      throw StateError('no result on screen');
+    }
+
+    void expectAsLeft(WidgetTester tester, (Finder, double) left) {
+      expect(find.text('boats').hitTestable(), findsOneWidget);
+      expect(find.textContaining(RegExp('^On .')), findsOneWidget);
+      expect(left.$1, findsOneWidget);
+      expect(tester.getTopLeft(left.$1).dy, left.$2);
+    }
+
+    for (final wide in [false, true]) {
+      final window = wide ? 'wide' : 'narrow';
+
+      Future<void> begin(WidgetTester tester) async {
+        tester.view.physicalSize = wide
+            ? const Size(1400, 900)
+            : const Size(400, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await start(tester, panes: wide);
+        await open(tester, urlA(), _xId);
+      }
+
+      testWidgets('it is as it was left, then the channel it was opened '
+          'over, $window', (tester) async {
+        await begin(tester);
+        final left = await search(tester);
+        final asked = searches.length;
+        await tester.tap(left.$1);
+        await settle(tester);
+        expect(find.text('boats').hitTestable(), findsNothing);
+        expect(shown(tester), contains('A y'));
+
+        await systemBack(tester);
+        expectAsLeft(tester, left);
+        expect(searches, hasLength(asked));
+
+        await systemBack(tester);
+        expect(find.text('boats'), findsNothing);
+        expect(shown(tester), ['A x']);
+        await finish(tester);
+      });
+
+      testWidgets('Back and Forward of the mouse step through it, $window', (
+        tester,
+      ) async {
+        await begin(tester);
+        final left = await search(tester);
+        await tester.tap(left.$1);
+        await settle(tester);
+
+        await step(tester, forward: false);
+        expectAsLeft(tester, left);
+        await step(tester, forward: false);
+        expect(find.text('boats'), findsNothing);
+        expect(shown(tester), ['A x']);
+        await step(tester, forward: true);
+        expectAsLeft(tester, left);
+        await step(tester, forward: true);
+        expect(find.text('boats').hitTestable(), findsNothing);
+        expect(shown(tester), contains('A y'));
+        await finish(tester);
+      });
+
+      testWidgets('a result in the channel it was opened over comes back to '
+          'it too, $window', (tester) async {
+        await begin(tester);
+        await open(tester, urlA(), _yId);
+        final left = await search(tester);
+        await tester.tap(left.$1);
+        await settle(tester);
+        expect(find.text('boats').hitTestable(), findsNothing);
+        await systemBack(tester);
+        expectAsLeft(tester, left);
+        await finish(tester);
+      });
+
+      testWidgets('a new search for the same words asks again, $window', (
+        tester,
+      ) async {
+        await begin(tester);
+        final left = await search(tester);
+        await tester.tap(left.$1);
+        await settle(tester);
+        final asked = searches.length;
+        await search(tester);
+        expect(searches.length, greaterThan(asked));
+        await finish(tester);
+      });
+    }
+
+    testWidgets('closed again after coming back, Back goes on from the '
+        'channel', (tester) async {
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await start(tester, panes: true);
+      await open(tester, urlA(), _zId);
+      await open(tester, urlA(), _xId);
+      final left = await search(tester);
+      await tester.tap(left.$1);
+      await settle(tester);
+      await step(tester, forward: false);
+      expectAsLeft(tester, left);
+      await systemBack(tester);
+      expect(shown(tester), ['A x']);
+      await step(tester, forward: false);
+      expect(shown(tester), ['A z']);
+      await finish(tester);
     });
   });
 }

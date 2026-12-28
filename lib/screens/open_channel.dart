@@ -32,7 +32,8 @@ import 'package:matterleast/ui/conversation_route.dart';
 /// ([stackStepFor]); on a wide one it opens in the panes. Opened
 /// [fromOutside] the app, Back leads to the list unless it is a thread of
 /// the open channel. [followed] from a link or a reference in a
-/// conversation, it opens over it, so Back returns there. With
+/// conversation, or picked in a search, it opens over it, so Back returns
+/// there. With
 /// [focusComposer] its composer takes the keyboard.
 /// With [besideContent] a thread opens in the thread pane of a large window
 /// and leaves the content view in the main pane in place.
@@ -59,13 +60,15 @@ Future<void> openConversation(
   );
   final navigator = outsidePopout(from);
   final container = ProviderScope.containerOf(navigator.context, listen: false);
+  final fromSearch =
+      recordHistory && !fromOutside && openSearchPage(container) != null;
   if (recordHistory) settleLocation(container);
   final picked = container.read(railSelectionProvider);
   final team = (teamId?.isNotEmpty ?? false)
       ? teamId
       : (picked?.url == url ? picked?.teamId : null);
   final place = RailTarget(url: url, teamId: team);
-  if (followed && !fromOutside) {
+  if (fromSearch || followed && !fromOutside) {
     container.read(placeReconcilerProvider).selectKeepingOpen(place);
   } else {
     container.read(railSelectionProvider.notifier).select(place);
@@ -95,7 +98,7 @@ Future<void> openConversation(
         place: place,
         conversation: conversation,
         highlightPostId: highlightPostId,
-        followed: !fromOutside && (followed || within),
+        followed: !fromOutside && (followed || fromSearch || within),
       ),
     );
   }
@@ -164,12 +167,14 @@ Future<void> openConversation(
     _showPost(container, onTop.target, highlightPostId);
     return onTop.popped;
   }
-  final step = stackStepFor(
-    [for (final r in open) r.target],
-    target,
-    fromOutside: fromOutside,
-    followed: followed,
-  );
+  final step = fromSearch
+      ? const StackStep.push()
+      : stackStepFor(
+          [for (final r in open) r.target],
+          target,
+          fromOutside: fromOutside,
+          followed: followed,
+        );
   final route = conversationRoute(
     target,
     instant: instant || step is ReturnToStep,
@@ -203,8 +208,15 @@ Future<void> openConversation(
 }
 
 /// After Back to a conversation of another team, the rail shows its team;
-/// one without a team (a direct message) leaves the rail as it is.
+/// one without a team (a direct message) leaves the rail as it is. Back to a
+/// search it shows where that was opened.
 void _railFollowsTop(ProviderContainer container, NavigatorState navigator) {
+  if (openSearchPage(container) case final search?) {
+    if (container.read(railSelectionProvider) != search.place) {
+      container.read(placeReconcilerProvider).selectKeepingOpen(search.place);
+    }
+    return;
+  }
   final top = container
       .read(conversationRoutesProvider)
       .live

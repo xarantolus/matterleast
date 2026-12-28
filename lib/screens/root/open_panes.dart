@@ -138,10 +138,11 @@ Route<void> Function() reopened(
       builder: builder,
       instant: instant,
     ),
-  SlideRoute(:final builder, :final view, :final settings) =>
+  SlideRoute(:final builder, :final view, :final search, :final settings) =>
     () => SlideRoute<void>(
       builder: builder,
       view: view,
+      search: search,
       instant: instant,
       settings: settings,
     ),

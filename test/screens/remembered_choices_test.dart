@@ -14,6 +14,7 @@ import 'package:matterleast/data/servers/server_session.dart';
 import 'package:matterleast/data/sync/sync_runner.dart';
 import 'package:matterleast/domain/inbox.dart';
 import 'package:matterleast/domain/message_search.dart';
+import 'package:matterleast/domain/search_visit.dart';
 import 'package:matterleast/domain/server_entry.dart';
 import 'package:matterleast/domain/server_features.dart';
 import 'package:matterleast/screens/home/home_pane.dart';
@@ -194,7 +195,7 @@ void main() {
   group('search', () {
     Future<void> openSearch(WidgetTester tester) => launch(
       tester,
-      const SearchResultsScreen(url: _url, teamId: 't1', query: ''),
+      SearchResultsScreen(SearchVisit(url: _url, teamId: 't1')),
       [
         serversOverride([_server]),
         featuresProvider(_url).overrideWith(

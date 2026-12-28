@@ -13,6 +13,7 @@ import 'package:matterleast/data/server_db/server_database.dart';
 import 'package:matterleast/domain/integration_blocks.dart';
 import 'package:matterleast/domain/notify_props.dart';
 import 'package:matterleast/domain/preference_keys.dart';
+import 'package:matterleast/domain/search_visit.dart';
 import 'package:matterleast/domain/sign_in_problems.dart';
 import 'package:matterleast/markdown/links.dart';
 import 'package:matterleast/markdown/mention_keys.dart';
@@ -20,8 +21,7 @@ import 'package:matterleast/markdown/post_doc.dart';
 import 'package:matterleast/screens/channel/edit_history_sheet.dart';
 import 'package:matterleast/screens/channel/link_opener.dart';
 import 'package:matterleast/screens/open_channel.dart';
-import 'package:matterleast/screens/open_page.dart';
-import 'package:matterleast/screens/search/search_results_screen.dart';
+import 'package:matterleast/screens/search/open_search.dart';
 import 'package:matterleast/screens/you/user_profile_sheet.dart';
 import 'package:matterleast/ui/emoji_glyph.dart';
 import 'package:matterleast/ui/markdown/post_environment.dart';
@@ -254,13 +254,9 @@ class _MessageEnvironmentState extends ConsumerState<MessageEnvironment> {
   void _onChannel(String name) => widget._openChannel(context, ref, name);
 
   void _onHashtag(String tag) => unawaited(
-    openPage(
+    openSearch(
       Navigator.of(context),
-      SearchResultsScreen(
-        url: widget.url,
-        teamId: widget.teamId,
-        query: '#$tag',
-      ),
+      SearchVisit(url: widget.url, teamId: widget.teamId, query: '#$tag'),
     ),
   );
 

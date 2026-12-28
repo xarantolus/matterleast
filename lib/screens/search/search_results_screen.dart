@@ -9,13 +9,14 @@ import 'package:matterleast/domain/inbox.dart';
 import 'package:matterleast/domain/message_search.dart';
 import 'package:matterleast/domain/quick_switch.dart';
 import 'package:matterleast/domain/rail.dart';
+import 'package:matterleast/domain/search_visit.dart';
 import 'package:matterleast/domain/server_entry.dart';
 import 'package:matterleast/domain/sign_in_problems.dart';
 import 'package:matterleast/domain/time_labels.dart';
 import 'package:matterleast/screens/home/open_item.dart';
-import 'package:matterleast/screens/open_page.dart';
 import 'package:matterleast/screens/root/root_providers.dart';
 import 'package:matterleast/screens/search/file_list.dart';
+import 'package:matterleast/screens/search/open_search.dart';
 import 'package:matterleast/screens/search/search_providers.dart';
 import 'package:matterleast/screens/search/switch_picker.dart';
 import 'package:matterleast/ui/clickable.dart';
@@ -28,18 +29,6 @@ import 'package:matterleast/ui/picker_modes.dart';
 import 'package:matterleast/ui/refresh_area.dart';
 import 'package:matterleast/ui/tokens.dart';
 
-/// Opens message search over [url]'s teams, or every server's when null.
-void openMessageSearch(
-  BuildContext context, {
-  String? url,
-  String teamId = '',
-}) => unawaited(
-  openPage(
-    Navigator.of(context),
-    SearchResultsScreen(url: url, teamId: teamId, query: ''),
-  ),
-);
-
 /// The app bar's search button.
 class MessageSearchButton extends StatelessWidget {
   const MessageSearchButton({this.url, this.teamId = '', super.key});
@@ -51,29 +40,18 @@ class MessageSearchButton extends StatelessWidget {
   Widget build(BuildContext context) => IconButton(
     tooltip: 'Search messages',
     icon: const Icon(Icons.search),
-    onPressed: () => openMessageSearch(context, url: url, teamId: teamId),
+    onPressed: () => unawaited(
+      openSearch(Navigator.of(context), SearchVisit(url: url, teamId: teamId)),
+    ),
   );
 }
 
 /// Messages and files found on one server, or on every signed-in one when
-/// [url] is null, narrowed by server, team, channel, person and dates.
+/// the [visit] has none, narrowed by server, team, channel, person and dates.
 class SearchResultsScreen extends ConsumerStatefulWidget {
-  const SearchResultsScreen({
-    required this.url,
-    required this.teamId,
-    required this.query,
-    this.scope,
-    this.files = false,
-    super.key,
-  });
+  const SearchResultsScreen(this.visit, {super.key});
 
-  final String? url;
-  final String teamId;
-  final String query;
-
-  /// Starts narrowed, such as to one channel's files.
-  final SearchScope? scope;
-  final bool files;
+  final SearchVisit visit;
 
   @override
   ConsumerState<SearchResultsScreen> createState() =>
@@ -81,33 +59,28 @@ class SearchResultsScreen extends ConsumerStatefulWidget {
 }
 
 class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
-  late final _text = TextEditingController(text: widget.query);
-  late String _query = widget.query;
-  late String? _server = widget.url;
-  late SearchScope _scope =
-      widget.scope ?? SearchScope(teamId: widget.teamId, allTeams: true);
-  SearchTab? _picked;
+  late final _visit = widget.visit;
+  late final _text = TextEditingController(text: _visit.text);
+  late final _scroll = _ResultsScroll(_visit);
 
-  /// Searching is an act: submitting, picking a tab or a filter, or opening
-  /// Files. Before it the start page shows; after it the server answers for
-  /// whatever the query is, empty included.
-  late bool _searched = widget.query.isNotEmpty || widget.files;
+  String get _query => _visit.query;
+  String? get _server => _visit.server;
+  SearchScope get _scope => _visit.scope;
 
   SearchTab get _tab =>
-      _picked ??
-      (widget.files
-          ? SearchTab.files
-          : ref.watch(searchTabProvider).value ?? SearchTab.messages);
+      _visit.tab ?? ref.watch(searchTabProvider).value ?? SearchTab.messages;
 
   @override
   void initState() {
     super.initState();
+    _text.addListener(() => _visit.text = _text.text);
     _remember(_query);
   }
 
   @override
   void dispose() {
     _text.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -139,12 +112,15 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
   }
 
   void _submit(String text) {
-    setState(() {
-      _query = text.trim();
-      _searched = true;
-    });
+    _search(() => _visit.query = text.trim());
     _remember(_query);
   }
+
+  /// Searches again after [change], from the top.
+  void _search(VoidCallback change) => setState(() {
+    change();
+    _visit.startOver();
+  });
 
   /// Fetches the results again; a pull says when that failed, while Retry
   /// on a failed search shows the cause in place already.
@@ -195,7 +171,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
         for (final s in servers) s.url: s.displayName,
     };
     final refreshing =
-        _searched &&
+        _visit.searched &&
         (requests == null ||
             requests.any(
               (r) =>
@@ -209,149 +185,177 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                       .isLoading,
             ));
     final foreground = Theme.of(context).appBarTheme.foregroundColor;
-    // A channel's files are only searched and narrowed by type.
-    final scopedFiles = widget.files && widget.scope?.channelId != null;
-    return ContentPage(
-      title: TextField(
-        controller: _text,
-        autofocus: widget.query.isEmpty && !widget.files,
-        textInputAction: TextInputAction.search,
-        onSubmitted: _submit,
-        style: TextStyle(color: foreground),
-        cursorColor: foreground,
-        decoration: InputDecoration(
-          hintText: switch ((_tab, _scope.channelLabel)) {
-            (SearchTab.files, final where?) => 'Search files in $where',
-            (SearchTab.files, null) => 'Search files',
-            (_, final where?) => 'Search in $where',
-            _ => 'Search messages',
-          },
-          border: InputBorder.none,
-          hintStyle: TextStyle(color: foreground?.withValues(alpha: 0.8)),
+    return PrimaryScrollController(
+      controller: _scroll,
+      child: ContentPage(
+        title: TextField(
+          controller: _text,
+          autofocus: !_visit.searched,
+          textInputAction: TextInputAction.search,
+          onSubmitted: _submit,
+          style: TextStyle(color: foreground),
+          cursorColor: foreground,
+          decoration: InputDecoration(
+            hintText: switch ((_tab, _scope.channelLabel)) {
+              (SearchTab.files, final where?) => 'Search files in $where',
+              (SearchTab.files, null) => 'Search files',
+              (_, final where?) => 'Search in $where',
+              _ => 'Search messages',
+            },
+            border: InputBorder.none,
+            hintStyle: TextStyle(color: foreground?.withValues(alpha: 0.8)),
+          ),
         ),
-      ),
-      progress: refreshing,
-      body: SafeArea(
-        top: false,
-        bottom: false,
-        child: Column(
-          children: [
-            if (!scopedFiles) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  Spacing.md,
-                  Spacing.md,
-                  Spacing.md,
-                  0,
-                ),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: SegmentedButton<SearchTab>(
-                    segments: const [
-                      ButtonSegment(
-                        value: SearchTab.messages,
-                        label: Text('Messages'),
-                        icon: Icon(Icons.chat_bubble_outline),
-                      ),
-                      ButtonSegment(
-                        value: SearchTab.files,
-                        label: Text('Files'),
-                        icon: Icon(Icons.description_outlined),
-                      ),
-                    ],
-                    selected: {_tab},
-                    onSelectionChanged: (s) {
-                      setState(() {
-                        _picked = s.first;
-                        _searched = true;
-                      });
-                      unawaited(
-                        ref
-                            .read(settingsStoreProvider)
-                            .write(Settings.searchTab, s.first),
-                      );
-                    },
+        progress: refreshing,
+        body: SafeArea(
+          top: false,
+          bottom: false,
+          child: Column(
+            children: [
+              if (!_visit.channelFiles) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    Spacing.md,
+                    Spacing.md,
+                    Spacing.md,
+                    0,
+                  ),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<SearchTab>(
+                      segments: const [
+                        ButtonSegment(
+                          value: SearchTab.messages,
+                          label: Text('Messages'),
+                          icon: Icon(Icons.chat_bubble_outline),
+                        ),
+                        ButtonSegment(
+                          value: SearchTab.files,
+                          label: Text('Files'),
+                          icon: Icon(Icons.description_outlined),
+                        ),
+                      ],
+                      selected: {_tab},
+                      onSelectionChanged: (s) {
+                        _search(() => _visit.tab = s.first);
+                        unawaited(
+                          ref
+                              .read(settingsStoreProvider)
+                              .write(Settings.searchTab, s.first),
+                        );
+                      },
+                    ),
                   ),
                 ),
-              ),
-              _ScopeChips(
-                server: _server,
-                servers: servers,
-                pickServer: widget.url == null && servers.length > 1,
-                scope: _scope,
-                onChanged: (scope) => setState(() {
-                  _scope = scope;
-                  _searched = true;
-                }),
-                onServer: (url) => setState(() {
-                  _server = url;
-                  _scope = _scope.copyWith(
-                    teamId: '',
-                    allTeams: true,
-                    channelId: null,
-                    channelName: null,
-                    channelLabel: null,
-                    userId: null,
-                    username: null,
-                    userLabel: null,
-                  );
-                }),
+                _ScopeChips(
+                  server: _server,
+                  servers: servers,
+                  pickServer: _visit.url == null && servers.length > 1,
+                  scope: _scope,
+                  onChanged: (scope) => _search(() => _visit.scope = scope),
+                  onServer: (url) => setState(() {
+                    _visit
+                      ..server = url
+                      ..offset = 0
+                      ..arrivals = const []
+                      ..scope = _scope.copyWith(
+                        teamId: '',
+                        allTeams: true,
+                        channelId: null,
+                        channelName: null,
+                        channelLabel: null,
+                        userId: null,
+                        username: null,
+                        userLabel: null,
+                      );
+                  }),
+                ),
+              ],
+              if (_tab == SearchTab.files)
+                FileFilterChips(
+                  selected: _scope.fileFilter,
+                  onSelected: (kind) => _search(
+                    () => _visit.scope = _scope.copyWith(fileFilter: kind),
+                  ),
+                ),
+              Expanded(
+                child: !_visit.searched
+                    ? _Start(
+                        request: requests?.firstOrNull,
+                        onPick: (term) {
+                          _text.text = term;
+                          _submit(term);
+                        },
+                      )
+                    : requests == null
+                    ? const FillScrollable(
+                        child: Center(
+                          child: CircularProgressIndicator.adaptive(),
+                        ),
+                      )
+                    : RefreshArea(
+                        onRefresh: _refresh,
+                        child: _tab == SearchTab.messages
+                            ? _MessageResults(
+                                key: ValueKey(
+                                  Object.hash(
+                                    _query,
+                                    Object.hashAll([
+                                      for (final r in requests)
+                                        (r.url, r.scope),
+                                    ]),
+                                  ),
+                                ),
+                                visit: _visit,
+                                requests: requests,
+                                names: names,
+                                query: _query,
+                                onRetry: _retry,
+                              )
+                            : _FileResults(
+                                visit: _visit,
+                                requests: requests,
+                                names: names,
+                                query: _query,
+                                filtered: _scope.fileFilter != null,
+                                onRetry: _retry,
+                              ),
+                      ),
               ),
             ],
-            if (_tab == SearchTab.files)
-              FileFilterChips(
-                selected: _scope.fileFilter,
-                onSelected: (kind) => setState(() {
-                  _scope = _scope.copyWith(fileFilter: kind);
-                  _searched = true;
-                }),
-              ),
-            Expanded(
-              child: !_searched
-                  ? _Start(
-                      request: requests?.firstOrNull,
-                      onPick: (term) {
-                        _text.text = term;
-                        _submit(term);
-                      },
-                    )
-                  : requests == null
-                  ? const FillScrollable(
-                      child: Center(
-                        child: CircularProgressIndicator.adaptive(),
-                      ),
-                    )
-                  : RefreshArea(
-                      onRefresh: _refresh,
-                      child: _tab == SearchTab.messages
-                          ? _MessageResults(
-                              key: ValueKey(
-                                Object.hash(
-                                  _query,
-                                  Object.hashAll([
-                                    for (final r in requests) (r.url, r.scope),
-                                  ]),
-                                ),
-                              ),
-                              requests: requests,
-                              names: names,
-                              query: _query,
-                              onRetry: _retry,
-                            )
-                          : _FileResults(
-                              requests: requests,
-                              names: names,
-                              query: _query,
-                              filtered: _scope.fileFilter != null,
-                              onRetry: _retry,
-                            ),
-                    ),
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
+}
+
+/// Opens each list of results where the [_visit] has it.
+class _ResultsScroll extends ScrollController {
+  _ResultsScroll(this._visit);
+
+  final SearchVisit _visit;
+
+  @override
+  double get initialScrollOffset => _visit.offset;
+}
+
+/// Notes in [visit] how far the results are scrolled.
+class _NotedScroll extends StatelessWidget {
+  const _NotedScroll({required this.visit, required this.child});
+
+  final SearchVisit visit;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      NotificationListener<ScrollUpdateNotification>(
+        onNotification: (n) {
+          if (n.depth == 0) visit.offset = n.metrics.pixels;
+          return false;
+        },
+        child: child,
+      );
 }
 
 /// Before a search: the recent ones, or what to do.
@@ -726,12 +730,14 @@ class _Failures extends StatelessWidget {
 class _MessageResults extends ConsumerWidget {
   const _MessageResults({
     super.key,
+    required this.visit,
     required this.requests,
     required this.names,
     required this.query,
     required this.onRetry,
   });
 
+  final SearchVisit visit;
   final List<SearchRequest> requests;
   final Map<String, String> names;
   final String query;
@@ -756,6 +762,7 @@ class _MessageResults extends ConsumerWidget {
       SearchEmpty() => _NoResults(query: query),
       SearchFailed(:final cause) => _Failed(cause: cause, onRetry: onRetry),
       SearchShown(:final failures) => _PostList(
+        visit: visit,
         groups: [
           for (final (i, r) in requests.indexed)
             if (sources[i].view case SearchShown(:final results, :final more))
@@ -771,11 +778,14 @@ class _MessageResults extends ConsumerWidget {
 
 class _PostList extends ConsumerStatefulWidget {
   const _PostList({
+    required this.visit,
     required this.groups,
     required this.names,
     required this.failures,
     required this.onRetry,
   });
+
+  final SearchVisit visit;
 
   /// Each server's results; its extra ones from the server go below.
   final List<({String url, List<String> results, List<String> more})> groups;
@@ -788,17 +798,26 @@ class _PostList extends ConsumerStatefulWidget {
 }
 
 class _PostListState extends ConsumerState<_PostList> {
-  late List<List<String>> _arrivals = arrivalGroups(const [], _ready);
+  List<List<String>> get _arrivals => widget.visit.arrivals;
 
   Iterable<String> get _ready => [
     for (final g in widget.groups)
       if (g.results.isNotEmpty) g.url,
   ];
 
+  void _noteArrivals() =>
+      widget.visit.arrivals = arrivalGroups(_arrivals, _ready);
+
+  @override
+  void initState() {
+    super.initState();
+    _noteArrivals();
+  }
+
   @override
   void didUpdateWidget(_PostList old) {
     super.didUpdateWidget(old);
-    _arrivals = arrivalGroups(_arrivals, _ready);
+    _noteArrivals();
   }
 
   @override
@@ -842,32 +861,37 @@ class _PostListState extends ConsumerState<_PostList> {
     );
     final bottom = MediaQuery.paddingOf(context).bottom;
     final top = failures.isEmpty ? 1 : 2;
-    return ListView.builder(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.only(bottom: bottom + Spacing.lg),
-      itemCount: rows.length + top,
-      itemBuilder: (context, i) {
-        if (i == 0) {
-          return PaneLabel('$count ${count == 1 ? 'result' : 'results'}');
-        }
-        if (i < top) return _Failures(failures: failures, onRetry: onRetry);
-        return switch (rows[i - top]) {
-          final DateTime day => _DayHeader(day: day),
-          final PaneLabel label => label,
-          final InboxItem item => MessagePreviewTile(
-            item: item,
-            serverName: names[item.serverUrl],
-            onTap: () => openInboxItem(context, item),
-          ),
-          _ => const SizedBox.shrink(),
-        };
-      },
+    return _NotedScroll(
+      visit: widget.visit,
+      child: ListView.builder(
+        primary: true,
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.only(bottom: bottom + Spacing.lg),
+        itemCount: rows.length + top,
+        itemBuilder: (context, i) {
+          if (i == 0) {
+            return PaneLabel('$count ${count == 1 ? 'result' : 'results'}');
+          }
+          if (i < top) return _Failures(failures: failures, onRetry: onRetry);
+          return switch (rows[i - top]) {
+            final DateTime day => _DayHeader(day: day),
+            final PaneLabel label => label,
+            final InboxItem item => MessagePreviewTile(
+              item: item,
+              serverName: names[item.serverUrl],
+              onTap: () => openInboxItem(context, item),
+            ),
+            _ => const SizedBox.shrink(),
+          };
+        },
+      ),
     );
   }
 }
 
 class _FileResults extends ConsumerWidget {
   const _FileResults({
+    required this.visit,
     required this.requests,
     required this.names,
     required this.query,
@@ -875,6 +899,7 @@ class _FileResults extends ConsumerWidget {
     required this.onRetry,
   });
 
+  final SearchVisit visit;
   final List<SearchRequest> requests;
   final Map<String, String> names;
   final String query;
@@ -925,6 +950,7 @@ class _FileResults extends ConsumerWidget {
       SearchEmpty() => _NoResults(query: query),
       SearchFailed(:final cause) => _Failed(cause: cause, onRetry: onRetry),
       SearchShown(:final results, :final more, :final failures) => _FileList(
+        visit: visit,
         requests: requests,
         query: query,
         results: results,
@@ -939,6 +965,7 @@ class _FileResults extends ConsumerWidget {
 
 class _FileList extends ConsumerStatefulWidget {
   const _FileList({
+    required this.visit,
     required this.requests,
     required this.query,
     required this.results,
@@ -948,6 +975,7 @@ class _FileList extends ConsumerStatefulWidget {
     required this.onRetry,
   });
 
+  final SearchVisit visit;
   final List<SearchRequest> requests;
   final String query;
   final List<FoundFile> results;
@@ -961,14 +989,23 @@ class _FileList extends ConsumerStatefulWidget {
 }
 
 class _FileListState extends ConsumerState<_FileList> {
-  late List<List<String>> _arrivals = arrivalGroups(const [], _ready);
+  List<List<String>> get _arrivals => widget.visit.arrivals;
 
   Iterable<String> get _ready => {for (final f in widget.results) f.url};
+
+  void _noteArrivals() =>
+      widget.visit.arrivals = arrivalGroups(_arrivals, _ready);
+
+  @override
+  void initState() {
+    super.initState();
+    _noteArrivals();
+  }
 
   @override
   void didUpdateWidget(_FileList old) {
     super.didUpdateWidget(old);
-    _arrivals = arrivalGroups(_arrivals, _ready);
+    _noteArrivals();
   }
 
   @override
@@ -1038,50 +1075,54 @@ class _FileListState extends ConsumerState<_FileList> {
           if (n.metrics.extentAfter < box.maxHeight) _loadMore();
           return false;
         },
-        child: CustomScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            SliverToBoxAdapter(
-              child: PaneLabel('$count ${count == 1 ? 'file' : 'files'}'),
-            ),
-            if (failures.isNotEmpty)
+        child: _NotedScroll(
+          visit: widget.visit,
+          child: CustomScrollView(
+            primary: true,
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
               SliverToBoxAdapter(
-                child: _Failures(failures: failures, onRetry: widget.onRetry),
+                child: PaneLabel('$count ${count == 1 ? 'file' : 'files'}'),
               ),
-            for (final section in groups) ...[
-              if (section.label case final label?)
-                SliverToBoxAdapter(child: PaneLabel(label)),
-              for (final group in section.groups)
-                FileGroupSliver(
-                  group: group,
-                  columns: mediaColumns(box.maxWidth - 2 * Spacing.md),
-                  media: media,
-                  names: names,
+              if (failures.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: _Failures(failures: failures, onRetry: widget.onRetry),
                 ),
-            ],
-            if (loadingMore)
-              const SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.all(Spacing.lg),
-                  child: LinearProgressIndicator(minHeight: 4),
-                ),
-              ),
-            if (moreFailure != null)
-              SliverToBoxAdapter(
-                child: ListTile(
-                  title: Text("Couldn't load more files. $moreFailure"),
-                  trailing: TextButton(
-                    onPressed: () => _loadMore(retry: true),
-                    child: const Text('Retry'),
+              for (final section in groups) ...[
+                if (section.label case final label?)
+                  SliverToBoxAdapter(child: PaneLabel(label)),
+                for (final group in section.groups)
+                  FileGroupSliver(
+                    group: group,
+                    columns: mediaColumns(box.maxWidth - 2 * Spacing.md),
+                    media: media,
+                    names: names,
+                  ),
+              ],
+              if (loadingMore)
+                const SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.all(Spacing.lg),
+                    child: LinearProgressIndicator(minHeight: 4),
                   ),
                 ),
+              if (moreFailure != null)
+                SliverToBoxAdapter(
+                  child: ListTile(
+                    title: Text("Couldn't load more files. $moreFailure"),
+                    trailing: TextButton(
+                      onPressed: () => _loadMore(retry: true),
+                      child: const Text('Retry'),
+                    ),
+                  ),
+                ),
+              SliverPadding(
+                padding: EdgeInsets.only(
+                  bottom: MediaQuery.paddingOf(context).bottom + Spacing.lg,
+                ),
               ),
-            SliverPadding(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.paddingOf(context).bottom + Spacing.lg,
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

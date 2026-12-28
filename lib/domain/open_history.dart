@@ -1,5 +1,6 @@
 import 'package:matterleast/domain/conversation_restore.dart';
 import 'package:matterleast/domain/rail.dart';
+import 'package:matterleast/domain/search_visit.dart';
 
 /// The message at the bottom of the screen and its bottom edge's offset.
 typedef ReadingAt = ({String postId, double offset});
@@ -17,12 +18,14 @@ typedef ReadPast = ReadingAt? Function(
 /// A team-wide page that is a history entry of its own.
 enum PlaceView { threads, drafts, agents }
 
-/// A conversation or thread with the reading position, a [view] of a team, or Home.
+/// A conversation or thread with the reading position, a [view] of a team, a
+/// [search], or Home.
 class Location {
   const Location({
     this.place,
     this.conversation,
     this.view,
+    this.search,
     this.highlightPostId,
     this.at,
     this.followed = false,
@@ -34,6 +37,9 @@ class Location {
 
   /// The page shown over [place]'s list, when no conversation is.
   final PlaceView? view;
+
+  /// The search shown, when no conversation is.
+  final SearchVisit? search;
 
   /// The message it was opened at; reopening shows it again.
   final String? highlightPostId;
@@ -52,7 +58,10 @@ class Location {
     final mine = conversation;
     final theirs = other.conversation;
     if (mine == null || theirs == null) {
-      return mine == theirs && place == other.place && view == other.view;
+      return mine == theirs &&
+          place == other.place &&
+          view == other.view &&
+          search == other.search;
     }
     return mine.url == theirs.url &&
         mine.channelId == theirs.channelId &&
@@ -71,6 +80,7 @@ class Location {
     place: place,
     conversation: conversation,
     view: view,
+    search: search,
     highlightPostId: highlightPostId,
     at: highlightPostId == null ? now.at : past,
     followed: followed,
@@ -83,6 +93,7 @@ class Location {
       other.place == place &&
       other.conversation == conversation &&
       other.view == view &&
+      other.search == search &&
       other.highlightPostId == highlightPostId &&
       other.at == at &&
       other.followed == followed &&
@@ -93,6 +104,7 @@ class Location {
     place,
     conversation,
     view,
+    search,
     highlightPostId,
     at,
     followed,
@@ -213,6 +225,7 @@ void settleHistory(
     noteReading(history, now, past: past);
   } else if (now.conversation != null ||
       now.view != null ||
+      now.search != null ||
       now.place == null) {
     history.push(now);
   }
