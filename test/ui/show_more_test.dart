@@ -9,7 +9,7 @@ void main() {
   final expanded = <String>{};
 
   // Newest first: short rows around one long message, id 5.
-  Widget list(List<int> rows) => MaterialApp(
+  Widget list(List<int> rows, {AnchoredPosition? at}) => MaterialApp(
     theme: MatterleastApp.lightTheme,
     home: Scaffold(
       body: SizedBox(
@@ -20,6 +20,7 @@ void main() {
             rows: rows,
             keyOf: (id) => id,
             controller: controller,
+            initialAnchor: at,
             itemBuilder: (_, id) => id == 5
                 ? ShowMore(
                     id: 'long',
@@ -78,5 +79,50 @@ void main() {
     controller.jumpTo(5, offset: 0);
     await tester.pumpAndSettle();
     expect(find.text('Show less'), findsOneWidget);
+  });
+
+  // A message cut at 300 of the screen's 600, jumped to from every place it
+  // may be on screen already.
+  for (final offset in [450.0, 300.0, 200.0, 20.0, -200.0]) {
+    testWidgets('a cut message $offset above the bottom edge is centred by '
+        'its cut height when jumped to', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(400, 600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      expanded.clear();
+      await tester.pumpWidget(list(rows));
+      controller.jumpTo(5, offset: offset);
+      await tester.pumpAndSettle();
+
+      controller.centre(5);
+      // In its place from the first frame on.
+      for (var frame = 0; frame < 3; frame++) {
+        await tester.pump();
+        final message = tester.getRect(find.byType(ShowMore));
+        expect(message.height, 300);
+        expect(message.top, closeTo(150, 0.5));
+      }
+    });
+  }
+
+  testWidgets('a place saved in the middle of an expanded message opens on '
+      'that message when it is cut again', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(400, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    expanded
+      ..clear()
+      ..add('long');
+    await tester.pumpWidget(list(rows));
+    controller.jumpTo(5, offset: -400);
+    await tester.pumpAndSettle();
+    final place = controller.position!;
+    expect(place, (key: 5, offset: -400));
+
+    // Left and opened again: what was expanded is forgotten.
+    await tester.pumpWidget(const SizedBox());
+    expanded.clear();
+    await tester.pumpWidget(list(rows, at: place));
+    await tester.pumpAndSettle();
+
+    expect(tester.getRect(find.byType(ShowMore)).top, closeTo(150, 0.5));
   });
 }

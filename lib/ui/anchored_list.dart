@@ -97,6 +97,7 @@ class AnchoredList<T> extends StatefulWidget {
     required this.itemBuilder,
     required this.controller,
     this.initialAnchor,
+    this.centreInitial = false,
     this.olderEdge,
     this.onViewChanged,
     this.onDragStart,
@@ -111,6 +112,9 @@ class AnchoredList<T> extends StatefulWidget {
 
   /// Where to open; the newest row at the bottom when null.
   final AnchoredPosition? initialAnchor;
+
+  /// Opens with the row of [initialAnchor] centred, whatever its offset.
+  final bool centreInitial;
 
   /// Shown above the oldest row: a spinner, a retry button, or the start of
   /// the conversation.
@@ -150,7 +154,7 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
 
   static const pinTolerance = 48.0;
 
-  late final ScrollController _scroll;
+  late final _AnchoredController _scroll;
   final _centerKey = GlobalKey();
   final _edgeKey = GlobalKey();
   // Desktop has no overscroll: a pulled-past list would leave the screen.
@@ -219,7 +223,14 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
   final _built = <Object, BuildContext>{};
   var _indexOf = <Object, int>{};
   Object? _anchor;
+
+  /// The row to centre once it is in the list.
   Object? _pendingCentre;
+
+  /// The row the next layout places by its height, in time for its first
+  /// frame.
+  ({Object key, bool centre})? _placing;
+  final _heights = <Object, double>{};
 
   /// A jump was made that isn't laid out yet: the rows still measure as they
   /// did before it.
@@ -240,9 +251,11 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
     final initial = widget.initialAnchor;
     final known = initial != null && _indexOf.containsKey(initial.key);
     _anchor = known ? initial.key : _newestKey;
+    if (known) _placing = (key: initial.key, centre: widget.centreInitial);
     _scroll = _AnchoredController(
       splitPending: () => _splitPending,
       wheelRoom: _wheelRoom,
+      takePlaced: _takePlaced,
       initialScrollOffset: known ? -initial.offset : 0,
     );
     WidgetsBinding.instance.addPostFrameCallback((_) => _settle());
@@ -606,6 +619,7 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
     setState(() {
       _anchor = _newestKey;
       _pendingCentre = null;
+      _placing = null;
     });
     _setPixels(0);
   }
@@ -631,6 +645,7 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
     setState(() {
       _anchor = key;
       _pendingCentre = null;
+      _placing = (key: key, centre: false);
     });
     _setPixels(-offset);
     _jumping = true;
@@ -656,34 +671,30 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
     _scheduleReport();
   }
 
-  void _jumpToFraction(Object key, double fraction) {
-    final height = _scroll.hasClients
-        ? _scroll.position.viewportDimension
-        : (_viewportBox?.size.height ?? 0);
-    _jumpTo(key, height * fraction);
-  }
-
   void _centre(Object key) {
     if (!_indexOf.containsKey(key)) {
       _pendingCentre = key;
       return;
     }
-    _jumpToFraction(key, 0.5);
-    _pendingCentre = key;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _finishCentre());
+    // On screen whatever its height, so that it is laid out and measured.
+    _jumpTo(key, (_viewportHeight ?? 0) / 2);
+    _placing = (key: key, centre: true);
   }
 
-  void _finishCentre() {
-    final key = _pendingCentre;
-    _pendingCentre = null;
-    if (key == null || !mounted || !_scroll.hasClients) return;
-    final row = _laidOut().where((r) => r.key == key).firstOrNull;
-    if (row == null) return;
-    final height = _scroll.position.viewportDimension;
-    _jumpTo(
-      key,
-      centredOffset(viewport: height, rowHeight: row.bottom - row.top),
-    );
+  /// Where the row jumped to goes, asked once its height is known; null to
+  /// leave it. A place saved inside a message that filled the screen would
+  /// miss it when it is cut or was edited shorter since, so then it is
+  /// centred.
+  double? _takePlaced(ScrollMetrics at) {
+    final placing = _placing;
+    final height = _heights[placing?.key];
+    if (placing == null || height == null) return null;
+    _placing = null;
+    final viewport = at.viewportDimension;
+    final top = viewport + at.pixels - height;
+    final missed = at.pixels > 0 && top > 0;
+    if (!placing.centre && !missed) return null;
+    return -centredOffset(viewport: viewport, rowHeight: height);
   }
 
   void _setPixels(double pixels) {
@@ -691,7 +702,7 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
     final p = _scroll.position;
     // Stop a fling first, or it would overwrite the new offset.
     if (p.isScrollingNotifier.value) p.jumpTo(p.pixels);
-    p.correctPixels(pixels);
+    _scroll.place(pixels);
     _scheduleReport();
   }
 
@@ -893,11 +904,19 @@ class _AnchoredController extends ScrollController {
   _AnchoredController({
     required this.splitPending,
     required this.wheelRoom,
+    required this.takePlaced,
     super.initialScrollOffset,
   }) : super(keepScrollOffset: false);
 
   final bool Function() splitPending;
   final ({double older, double newer}) Function() wheelRoom;
+  final double? Function(ScrollMetrics at) takePlaced;
+
+  void place(double pixels) {
+    for (final position in positions.whereType<_AnchoredPosition>()) {
+      position.place(pixels);
+    }
+  }
 
   @override
   ScrollPosition createScrollPosition(
@@ -907,6 +926,7 @@ class _AnchoredController extends ScrollController {
   ) => _AnchoredPosition(
     splitPending: splitPending,
     wheelRoom: wheelRoom,
+    takePlaced: takePlaced,
     physics: physics,
     context: context,
     initialPixels: initialScrollOffset,
@@ -920,6 +940,7 @@ class _AnchoredPosition extends ScrollPositionWithSingleContext {
   _AnchoredPosition({
     required this.splitPending,
     required this.wheelRoom,
+    required this.takePlaced,
     required super.physics,
     required super.context,
     super.initialPixels,
@@ -930,6 +951,24 @@ class _AnchoredPosition extends ScrollPositionWithSingleContext {
 
   final bool Function() splitPending;
   final ({double older, double newer}) Function() wheelRoom;
+  final double? Function(ScrollMetrics at) takePlaced;
+
+  /// Correcting the pixels alone lays nothing out, so a jump to the row that
+  /// is the anchor already would show only with the next scroll.
+  void place(double pixels) {
+    correctPixels(pixels);
+    notifyListeners();
+  }
+
+  @override
+  bool applyContentDimensions(double minScrollExtent, double maxScrollExtent) {
+    // The rows are measured by now; false lays them out again from there.
+    if (takePlaced(this) case final to? when to != pixels) {
+      correctPixels(to);
+      return false;
+    }
+    return super.applyContentDimensions(minScrollExtent, maxScrollExtent);
+  }
 
   @override
   double get minScrollExtent =>
@@ -1042,9 +1081,42 @@ class _RowProbeState extends State<_RowProbe> {
 
   void _forget() {
     final built = widget.list._built;
-    if (built[widget.rowKey] == context) built.remove(widget.rowKey);
+    if (built[widget.rowKey] != context) return;
+    built.remove(widget.rowKey);
+    widget.list._heights.remove(widget.rowKey);
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) => _HeightProbe(
+    onHeight: (height) => widget.list._heights[widget.rowKey] = height,
+    child: widget.child,
+  );
+}
+
+class _HeightProbe extends SingleChildRenderObjectWidget {
+  const _HeightProbe({required this.onHeight, required super.child});
+
+  final ValueChanged<double> onHeight;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderHeightProbe(onHeight);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderHeightProbe renderObject,
+  ) => renderObject.onHeight = onHeight;
+}
+
+class _RenderHeightProbe extends RenderProxyBox {
+  _RenderHeightProbe(this.onHeight);
+
+  ValueChanged<double> onHeight;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    onHeight(size.height);
+  }
 }

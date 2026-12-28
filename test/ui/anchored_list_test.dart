@@ -589,6 +589,58 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  group('a row filling the screen, jumped to while it is shown,', () {
+    final controller = AnchoredListController();
+
+    Future<void> show(WidgetTester tester, {required int tall}) async {
+      await tester.binding.setSurfaceSize(const Size(400, 600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AnchoredList<int>(
+            rows: [for (var id = 20; id >= 1; id--) id],
+            keyOf: (id) => id,
+            controller: controller,
+            itemBuilder: (_, id) => SizedBox(
+              key: ValueKey('box $id'),
+              height: id == tall ? 1500 : 80,
+            ),
+          ),
+        ),
+      );
+    }
+
+    Rect rect(WidgetTester tester, int id) =>
+        tester.getRect(find.byKey(ValueKey('box $id')));
+
+    testWidgets('goes back to the place asked for', (tester) async {
+      await show(tester, tall: 10);
+      controller.jumpTo(10, offset: -300);
+      await tester.pumpAndSettle();
+      controller.jumpTo(10, offset: 200);
+      await tester.pumpAndSettle();
+      expect(rect(tester, 10).bottom, closeTo(400, 0.5));
+    });
+
+    testWidgets('shows its top when centred', (tester) async {
+      await show(tester, tall: 10);
+      controller.jumpTo(10, offset: -300);
+      await tester.pumpAndSettle();
+      controller.centre(10);
+      await tester.pumpAndSettle();
+      expect(rect(tester, 10).top, closeTo(0, 0.5));
+    });
+
+    testWidgets('shows its end when going to the bottom', (tester) async {
+      await show(tester, tall: 20);
+      controller.jumpTo(20, offset: -500);
+      await tester.pumpAndSettle();
+      controller.jumpToBottom();
+      await tester.pumpAndSettle();
+      expect(rect(tester, 20).bottom, closeTo(600, 0.5));
+    });
+  });
 }
 
 /// A row that grows by 400 px over 200 ms when tapped, like "Show more".
