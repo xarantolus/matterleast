@@ -23,12 +23,18 @@ class ReadingPlaces {
   /// A place from history waits for a conversation that still loads.
   static const _loadTime = Duration(seconds: 15);
 
-  /// [postIdOf] names the message a row of [list] shows, null for others.
+  /// [postIdOf] names the message a row of [list] shows, null for others;
+  /// [rowOf] is the row of a message, null when it is not loaded.
   void attach(
     ConversationKey conversation,
     AnchoredListController list, {
     required String? Function(Object rowKey) postIdOf,
-  }) => (_live[conversation] ??= []).add((list: list, postIdOf: postIdOf));
+    required Object? Function(String postId) rowOf,
+  }) => (_live[conversation] ??= []).add((
+    list: list,
+    postIdOf: postIdOf,
+    rowOf: rowOf,
+  ));
 
   void detach(ConversationKey conversation, AnchoredListController list) {
     final lists = _live[conversation];
@@ -93,12 +99,14 @@ class ReadingPlaces {
     final shown = _live[conversation];
     if (shown != null && shown.isNotEmpty) {
       for (final s in shown) {
-        s.list.jumpTo(at.postId, offset: at.offset);
+        if (s.rowOf(at.postId) case final row?) {
+          s.list.jumpTo(row, offset: at.offset);
+        }
       }
       return;
     }
     _handed[conversation] = (
-      at: OpenAtRow(at.postId, at.offset),
+      at: OpenAtPost(at.postId, at.offset),
       until: DateTime.now().add(_loadTime),
     );
   }
@@ -107,4 +115,5 @@ class ReadingPlaces {
 typedef _Shown = ({
   AnchoredListController list,
   String? Function(Object rowKey) postIdOf,
+  Object? Function(String postId) rowOf,
 });

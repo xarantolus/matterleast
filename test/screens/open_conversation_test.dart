@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,12 +7,16 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matterleast/api/generated/export.dart' as api;
+import 'package:matterleast/api/websocket/dialog.dart';
+import 'package:matterleast/api/websocket/server_events.dart';
+import 'package:matterleast/app/composer_providers.dart';
 import 'package:matterleast/app/keyboard_shortcuts.dart';
 import 'package:matterleast/app/live_providers.dart';
 import 'package:matterleast/app/providers.dart';
 import 'package:matterleast/app/restore_conversation.dart';
 import 'package:matterleast/data/app_db/app_database.dart';
 import 'package:matterleast/data/app_db/settings.dart';
+import 'package:matterleast/data/outbox/outbox_sender.dart';
 import 'package:matterleast/data/server_db/server_database.dart';
 import 'package:matterleast/data/servers/server_session.dart';
 import 'package:matterleast/data/store/server_store.dart' show PageKind;
@@ -21,11 +26,14 @@ import 'package:matterleast/domain/quick_switch.dart';
 import 'package:matterleast/domain/rail.dart';
 import 'package:matterleast/domain/server_features.dart';
 import 'package:matterleast/domain/user_profile.dart';
+import 'package:matterleast/notifications/in_app_notifications.dart';
 import 'package:matterleast/notifications/notification_launch.dart';
 import 'package:matterleast/notifications/notifier.dart';
+import 'package:matterleast/notifications/notify_rules.dart';
 import 'package:matterleast/screens/channel/channel_screen.dart';
 import 'package:matterleast/screens/channel/composer.dart';
 import 'package:matterleast/screens/channel/conversation_view.dart';
+import 'package:matterleast/screens/channel/dialog_screen.dart';
 import 'package:matterleast/screens/channel/link_opener.dart';
 import 'package:matterleast/screens/home/home_providers.dart';
 import 'package:matterleast/screens/open_channel.dart';
@@ -71,6 +79,7 @@ void main() {
     List<Override> Function(String url)? more,
     bool panes = false,
     bool keys = false,
+    Duration watchInterval = const Duration(milliseconds: 100),
   }) async {
     db = memoryAppDatabase();
     addTearDown(db.close);
@@ -79,6 +88,7 @@ void main() {
       settle: false,
       trackRoutes: true,
       appDatabase: db,
+      watchInterval: watchInterval,
       builder: keys ? (_, child) => AppShortcuts(child: child!) : null,
       overrides: (url) => [
         railSelectionProvider.overrideWith(MemoryRailSelection.new),
@@ -309,6 +319,344 @@ void main() {
     await back(tester);
     expect(conversations(), findsNothing);
     await h.close(tester);
+  });
+
+  group('a message picked under a page over its open conversation', () {
+    final start_ = DateTime.utc(2026, 10, 26, 8);
+    Map<String, Object?> post(int i, {String rootId = ''}) => {
+      'id': 'n$i',
+      'channel_id': channelId,
+      'root_id': rootId,
+      'user_id': 'someone',
+      'create_at': start_.add(Duration(minutes: i)).millisecondsSinceEpoch,
+      'message': 'message $i',
+    };
+
+    Map<String, Object?> posts(
+      int newest,
+      int oldest, {
+      String rootId = '',
+    }) => {
+      'order': [for (var i = newest; i >= oldest; i--) 'n$i'],
+      'posts': {
+        for (var i = newest; i >= oldest; i--) 'n$i': post(i, rootId: rootId),
+      },
+    };
+
+    Reply answer(SeenRequest r) {
+      if (r.path == '/api/v4/posts/n50') return ok(post(50));
+      if (r.path == '/api/v4/posts/n1/thread') {
+        return ok({
+          'order': ['n1'],
+          'posts': {
+            'n1': post(1),
+            for (var i = 2; i <= 50; i++) 'n$i': post(i, rootId: 'n1'),
+          },
+        });
+      }
+      if (r.path == '/api/v4/channels/$channelId/posts') {
+        final query = r.raw.uri.queryParameters;
+        if (query['before'] == 'n50') return ok(posts(49, 20));
+        if (query['after'] == 'n50') return ok(posts(80, 51));
+        return ok(posts(200, 141));
+      }
+      if (r.path == '/api/v4/users/ids') return ok(<Object?>[]);
+      return emptyAnswer(r);
+    }
+
+    Finder message(int i) => find.text('message $i').hitTestable();
+
+    Future<void> pick(WidgetTester tester, int i, {String? rootId}) async {
+      unawaited(
+        openPage(
+          navigator(tester),
+          const Scaffold(body: Text('Search results')),
+        ),
+      );
+      await h.settle(tester);
+      expect(find.text('Search results'), findsOneWidget);
+      await open(tester, rootId: rootId, highlight: 'n$i');
+      expect(find.text('Search results'), findsNothing);
+    }
+
+    Future<void> scrollAway(WidgetTester tester) async {
+      await tester.drag(
+        find.byType(ConversationView).last,
+        const Offset(0, -20000),
+      );
+      await h.settle(tester);
+    }
+
+    for (final wide in [false, true]) {
+      Future<void> openAtBottom(WidgetTester tester, {String? rootId}) async {
+        tester.view.physicalSize = wide
+            ? const Size(1400, 900)
+            : const Size(400, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await start(tester, panes: wide);
+        server.handle = answer;
+        await open(tester, rootId: rootId);
+      }
+
+      final window = wide ? 'wide' : 'narrow';
+
+      testWidgets('is shown when it is loaded but far off screen, '
+          '$window', (tester) async {
+        await openAtBottom(tester);
+        expect(message(200), findsOneWidget);
+        expect(message(150), findsNothing);
+        await pick(tester, 150);
+        expect(message(150), findsOneWidget);
+
+        await scrollAway(tester);
+        expect(message(150), findsNothing);
+        await pick(tester, 150);
+        expect(message(150), findsOneWidget);
+        await h.close(tester);
+      });
+
+      testWidgets('is shown when it was sent from here or arrived live, '
+          '$window', (tester) async {
+        await openAtBottom(tester);
+        // Such answers and events carry the sender's own id for the message.
+        await tester.runAsync(() async {
+          await session.store.applyLivePost(
+            api.Post.fromJson(post(201)..['pending_post_id'] = 'someone:1'),
+            fromSelf: false,
+            mentionsMe: false,
+          );
+          for (var i = 202; i <= 260; i++) {
+            await session.store.applyLivePost(
+              api.Post.fromJson(post(i)),
+              fromSelf: false,
+              mentionsMe: false,
+            );
+          }
+        });
+        await h.settle(tester);
+        expect(message(260), findsOneWidget);
+        expect(message(201), findsNothing);
+        await pick(tester, 201);
+        expect(message(201), findsOneWidget);
+        await h.close(tester);
+      });
+
+      for (final asked in [199, 220]) {
+        testWidgets(
+          'is shown when more arrived under the page, message $asked, '
+          '$window',
+          (tester) async {
+            await openAtBottom(tester);
+            unawaited(
+              openPage(
+                navigator(tester),
+                const Scaffold(body: Text('Search results')),
+              ),
+            );
+            await h.settle(tester);
+            await tester.runAsync(() async {
+              for (var i = 201; i <= 260; i++) {
+                await session.store.applyLivePost(
+                  api.Post.fromJson(post(i)),
+                  fromSelf: false,
+                  mentionsMe: false,
+                );
+              }
+            });
+            await h.settle(tester);
+            await open(tester, highlight: 'n$asked');
+            expect(message(asked), findsOneWidget);
+            await h.close(tester);
+          },
+        );
+      }
+
+      testWidgets('is shown when it has to be fetched, $window', (
+        tester,
+      ) async {
+        await openAtBottom(tester);
+        await pick(tester, 50);
+        expect(message(50), findsOneWidget);
+        await h.close(tester);
+      });
+
+      testWidgets('is shown when it is a reply in the open thread, '
+          '$window', (tester) async {
+        await openAtBottom(tester, rootId: 'n1');
+        expect(message(10), findsNothing);
+        await pick(tester, 10, rootId: 'n1');
+        expect(message(10), findsOneWidget);
+        await h.close(tester);
+      });
+    }
+
+    testWidgets('is shown when a thread hides its channel in a window '
+        'without a thread pane', (tester) async {
+      tester.view.physicalSize = const Size(1000, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await start(tester, panes: true);
+      server.handle = answer;
+      await open(tester);
+      await open(tester, rootId: 'n1');
+      expect(find.byType(ChannelScreen), findsNothing);
+      await pick(tester, 150);
+      expect(message(150), findsOneWidget);
+      await h.close(tester);
+    });
+  });
+
+  group('a conversation under a page', () {
+    const view = '/api/v4/channels/members/me/view';
+
+    Future<void> openIn(WidgetTester tester, {required bool wide}) async {
+      tester.view.physicalSize = wide
+          ? const Size(1400, 900)
+          : const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      // What a fetch stored counts as history for three intervals.
+      await start(
+        tester,
+        panes: wide,
+        watchInterval: const Duration(milliseconds: 5),
+      );
+      await seedMessage(tester, channelId, 'boats message');
+      await open(tester);
+    }
+
+    Future<void> cover(WidgetTester tester) async {
+      unawaited(
+        openPage(navigator(tester), const Scaffold(body: Text('Settings'))),
+      );
+      await h.settle(tester);
+    }
+
+    Future<void> uncover(WidgetTester tester) async {
+      (container.read(paneRoutesProvider).navigator ?? navigator(tester)).pop();
+      await h.settle(tester);
+    }
+
+    int reads() => server.paths.where((p) => p == view).length;
+
+    Future<void> someonePosts(WidgetTester tester) async {
+      await tester.runAsync(
+        () => session.connection.events.add(
+          decodeEvent(
+            SocketFrame.fromJson({
+              'event': 'posted',
+              'data': {
+                'post': jsonEncode({
+                  'id': 'live1',
+                  'channel_id': channelId,
+                  'user_id': 'someone',
+                  'create_at': DateTime.utc(
+                    2026,
+                    10,
+                    25,
+                    10,
+                  ).millisecondsSinceEpoch,
+                  'message': 'ahoy',
+                }),
+              },
+              'broadcast': {'channel_id': channelId},
+              'seq': 1,
+            }),
+          ),
+        ),
+      );
+      await h.settle(tester);
+    }
+
+    for (final wide in [false, true]) {
+      final window = wide ? 'wide' : 'narrow';
+
+      testWidgets('keeps what arrives unread until it shows again, $window', (
+        tester,
+      ) async {
+        await openIn(tester, wide: wide);
+        await cover(tester);
+        final before = reads();
+        await someonePosts(tester);
+        expect(reads(), before);
+        await uncover(tester);
+        expect(find.text('ahoy'), findsOneWidget);
+        expect(reads(), before + 1);
+        await h.close(tester);
+      });
+
+      testWidgets('is notified about like any other, $window', (tester) async {
+        await openIn(tester, wide: wide);
+        NoticeRoute route() => container.read(noticeRouterProvider)(
+          h.url,
+          const ConversationKey(channelId),
+        );
+        expect(route(), NoticeRoute.none);
+        await cover(tester);
+        expect(route(), NoticeRoute.banner);
+        await uncover(tester);
+        expect(route(), NoticeRoute.none);
+        await h.close(tester);
+      });
+    }
+
+    for (final wide in [false, true]) {
+      testWidgets('opens one dialog for a command, with a thread '
+          '${wide ? 'beside' : 'over'} the channel', (tester) async {
+        await openIn(tester, wide: wide);
+        await open(tester, rootId: 'seed-$channelId');
+        session.connection.dialogs
+          ..expect('t1')
+          ..offer(
+            OpenDialog.fromJson({
+              'trigger_id': 't1',
+              'url': 'https://integration.invalid/submit',
+              'dialog': {'callback_id': 'cb', 'title': 'Form'},
+            }),
+          );
+        await h.settle(tester);
+        expect(find.byType(DialogScreen, skipOffstage: false), findsOneWidget);
+        navigator(tester).pop();
+        await h.settle(tester);
+        if (!wide) await back(tester);
+        expect(find.byType(DialogScreen, skipOffstage: false), findsNothing);
+        await h.close(tester);
+      });
+
+      testWidgets('tells once of a refused message, with a thread '
+          '${wide ? 'beside' : 'over'} the channel', (tester) async {
+        final refused = StreamController<PostRejected>.broadcast();
+        addTearDown(refused.close);
+        tester.view.physicalSize = wide
+            ? const Size(1400, 900)
+            : const Size(400, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await start(
+          tester,
+          panes: wide,
+          more: (url) => [
+            rejectedPostsProvider(url).overrideWith((ref) => refused.stream),
+          ],
+        );
+        await seedMessage(tester, channelId, 'boats message');
+        await open(tester);
+        await open(tester, rootId: 'seed-$channelId');
+        refused.add(
+          const PostRejected(pendingPostId: 'p1', channelId: channelId),
+        );
+        await h.settle(tester);
+        final told = find.textContaining("didn't accept");
+        expect(told, findsOneWidget);
+        await tester.pump(const Duration(seconds: 5));
+        await h.settle(tester);
+        await tester.pump(const Duration(seconds: 1));
+        expect(told, findsNothing);
+        await h.close(tester);
+      });
+    }
   });
 
   group('Esc on a wide window', () {

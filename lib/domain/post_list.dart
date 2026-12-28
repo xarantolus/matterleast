@@ -233,6 +233,14 @@ sealed class ListRow with _$ListRow {
 
 const newMessagesKey = 'new-line';
 
+/// The key of the row showing message [postId], which is not always its id:
+/// a message sent from here keeps the key it had while it was being sent.
+Object? rowKeyOf(List<ListRow> rows, String postId) => rows
+    .whereType<MessageRow>()
+    .where((r) => r.post.id == postId || r.combined.any((p) => p.id == postId))
+    .firstOrNull
+    ?.key;
+
 String _two(int n) => n.toString().padLeft(2, '0');
 
 const _groupWindow = Duration(minutes: 5);

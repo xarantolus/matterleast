@@ -804,6 +804,7 @@ class _OptionsState extends State<_Options> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Spacing.lg),
             child: TextField(
+              autofocus: true,
               decoration: const InputDecoration(
                 prefixIcon: Icon(Icons.search),
                 hintText: 'Search',

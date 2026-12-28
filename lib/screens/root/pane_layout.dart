@@ -167,18 +167,22 @@ class _PaneLayoutState extends ConsumerState<PaneLayout> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // Out of F6 and Tab while a content view covers it.
-              ExcludeFocus(
-                excluding: contentOpen,
-                child: switch (shown.main) {
-                  final main? => InPane(
-                    onClose: main is ThreadTarget ? notifier.back : null,
-                    closeIcon: Icons.arrow_back,
-                    closeTooltip: 'Back to the channel',
-                    child: _pane(main),
-                  ),
-                  null => const _NothingOpen(),
-                },
+              // Out of F6 and Tab, and unseen, while a content view covers
+              // it.
+              TickerMode(
+                enabled: !contentOpen,
+                child: ExcludeFocus(
+                  excluding: contentOpen,
+                  child: switch (shown.main) {
+                    final main? => InPane(
+                      onClose: main is ThreadTarget ? notifier.back : null,
+                      closeIcon: Icons.arrow_back,
+                      closeTooltip: 'Back to the channel',
+                      child: _pane(main),
+                    ),
+                    null => const _NothingOpen(),
+                  },
+                ),
               ),
               // Outside the conversation's own route, so its pictures still
               // fly into the gallery.

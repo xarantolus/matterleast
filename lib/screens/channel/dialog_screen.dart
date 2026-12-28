@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:matterleast/api/api_error.dart';
 import 'package:matterleast/api/websocket/dialog.dart';
 import 'package:matterleast/app/composer_providers.dart';
+import 'package:matterleast/app/platform.dart';
 import 'package:matterleast/data/actions/composer_actions.dart';
 import 'package:matterleast/data/dialog_clock.dart';
 import 'package:matterleast/data/live/dialogs.dart';
@@ -438,6 +439,7 @@ class _DialogScreenState extends ConsumerState<DialogScreen> {
         return TextFormField(
           initialValue: _values[e.name] as String? ?? '',
           onChanged: set,
+          autofocus: isDesktop && e == _form.elements.first,
           minLines: e.type == DialogElementType.textarea ? 3 : 1,
           maxLines: e.type == DialogElementType.textarea ? 8 : 1,
           maxLength: (e.maxLength ?? 0) > 0 ? e.maxLength : null,

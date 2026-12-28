@@ -113,7 +113,19 @@ class _ConversationViewState extends ConsumerState<ConversationView> {
       rootId: _controller.rootId,
     );
     _places = ref.read(readingPlacesProvider)
-      ..attach(_key, _list, postIdOf: _controller.postIdOfRow);
+      ..attach(
+        _key,
+        _list,
+        postIdOf: _controller.postIdOfRow,
+        rowOf: _controller.rowOfPost,
+      );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Off under a page that hides this one, not under a menu or a sheet.
+    _controller.cover(covered: !TickerMode.valuesOf(context).enabled);
   }
 
   @override
@@ -140,12 +152,16 @@ class _ConversationViewState extends ConsumerState<ConversationView> {
             : openPosition(
                 rows: state.rows,
                 height: height,
-                highlightKey: state.highlightKey,
+                highlightPostId: state.highlightPostId,
                 saved: state.saved,
               ));
     final anchor = switch (at) {
       OpenAtBottom() => null,
       OpenAtRow(:final key, :final offset) => (key: key, offset: offset),
+      OpenAtPost(:final postId, :final offset) => (
+        key: rowKeyOf(state.rows, postId) ?? postId,
+        offset: offset,
+      ),
       OpenCentred(:final key) => (key: key, offset: height / 2),
     };
     if (at case OpenCentred(:final key)) {
@@ -193,13 +209,14 @@ class _ConversationViewState extends ConsumerState<ConversationView> {
 
   void _changed(ConversationState? before, ConversationState after) {
     if (before == null) return;
-    final shown = after.highlightKey;
-    if (shown != null &&
+    final asked = after.highlightPostId;
+    if (asked != null &&
         after.showCount != before.showCount &&
-        after.generation == before.generation &&
-        after.rows.any((r) => r.key == shown)) {
-      _list.centre(shown);
-      setState(() => _highlight(shown));
+        after.generation == before.generation) {
+      if (rowKeyOf(after.rows, asked) case final row?) {
+        _list.centre(row);
+        setState(() => _highlight(row));
+      }
     }
     // What the user sends shows where they can see it go out.
     if (sentJustNow(before, after) && !(_view.value?.pinned ?? true)) {

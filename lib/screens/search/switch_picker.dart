@@ -149,6 +149,7 @@ class _SwitchPickerState extends ConsumerState<SwitchPicker> {
             Padding(
               padding: const EdgeInsets.all(Spacing.md),
               child: SearchBar(
+                autoFocus: true,
                 hintText: widget.hint,
                 leading: const Icon(Icons.search),
                 elevation: const WidgetStatePropertyAll(0),

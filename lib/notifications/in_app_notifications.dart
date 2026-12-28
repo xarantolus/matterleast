@@ -14,6 +14,8 @@ import 'package:matterleast/notifications/notification_check.dart';
 import 'package:matterleast/notifications/notifier.dart';
 import 'package:matterleast/notifications/notify_rules.dart';
 import 'package:matterleast/screens/root/open_panes.dart';
+import 'package:matterleast/ui/conversation_route.dart';
+import 'package:matterleast/ui/slide_route.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'in_app_notifications.g.dart';
@@ -32,8 +34,9 @@ NoticeRouter noticeRouter(Ref ref) {
           url,
           key,
           focused: appInFront(),
-          open: Panes.openNow(
-            routes: [for (final r in routes.live) r.target],
+          open: _uncovered(
+            routes.stack,
+            contentOpen: ref.read(paneRoutesProvider).stack.isNotEmpty,
             panes: ref.read(openPanesProvider),
           ),
         ),
@@ -41,6 +44,20 @@ NoticeRouter noticeRouter(Ref ref) {
     covered: appCovered(),
     desktop: isDesktop,
   );
+}
+
+/// The conversations the user can see: none under a page or content view.
+Panes _uncovered(
+  List<SlideRoute<dynamic>> routes, {
+  required bool contentOpen,
+  required Panes panes,
+}) {
+  if (routes.isNotEmpty) {
+    return Panes.fromStack([
+      if (routes.last case ConversationRoute(:final target)) target,
+    ]);
+  }
+  return contentOpen ? Panes.none : panes;
 }
 
 @Riverpod(keepAlive: true)

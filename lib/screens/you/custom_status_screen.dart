@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:matterleast/app/platform.dart';
 import 'package:matterleast/domain/sign_in_problems.dart';
 import 'package:matterleast/domain/time_labels.dart';
 import 'package:matterleast/domain/user_profile.dart';
@@ -165,6 +166,7 @@ class _CustomStatusScreenState extends ConsumerState<CustomStatusScreen> {
             padding: const EdgeInsets.all(Spacing.lg),
             child: TextField(
               controller: _text,
+              autofocus: isDesktop,
               enabled: !_saving,
               maxLength: 100,
               textCapitalization: TextCapitalization.sentences,

@@ -16,6 +16,13 @@ final class OpenAtRow extends OpenAt {
   final double offset;
 }
 
+/// Like [OpenAtRow], for a message whose row may not be loaded yet.
+final class OpenAtPost extends OpenAt {
+  const OpenAtPost(this.postId, this.offset);
+  final String postId;
+  final double offset;
+}
+
 /// Centred and highlighted for a moment.
 final class OpenCentred extends OpenAt {
   const OpenCentred(this.key);
@@ -38,13 +45,13 @@ typedef SavedPlace = ({String postId, double offset, DateTime newestAt});
 OpenAt openPosition({
   required List<ListRow> rows,
   required double height,
-  String? highlightKey,
+  String? highlightPostId,
   SavedPlace? saved,
 }) {
-  final keys = {for (final row in rows) row.key};
-  if (highlightKey != null && keys.contains(highlightKey)) {
-    return OpenCentred(highlightKey);
-  }
+  final asked = highlightPostId == null
+      ? null
+      : rowKeyOf(rows, highlightPostId);
+  if (asked != null) return OpenCentred(asked);
   final line = rows.indexWhere((r) => r is NewMessagesLine);
   if (line >= 0) {
     // The row above the line is anchored by its bottom edge, which is the
@@ -53,10 +60,11 @@ OpenAt openPosition({
         ? OpenAtRow(rows[line + 1].key, height * 0.75)
         : OpenAtRow(rows[line].key, height * 0.75 - 32);
   }
-  if (saved != null && keys.contains(saved.postId)) {
+  final left = saved == null ? null : rowKeyOf(rows, saved.postId);
+  if (saved != null && left != null) {
     final newest = rows.whereType<MessageRow>().firstOrNull?.post.createAt;
     if (newest == null || !newest.isAfter(saved.newestAt)) {
-      return OpenAtRow(saved.postId, saved.offset);
+      return OpenAtRow(left, saved.offset);
     }
   }
   return const OpenAtBottom();

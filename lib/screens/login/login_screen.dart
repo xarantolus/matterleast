@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:matterleast/app/platform.dart';
 import 'package:matterleast/app/providers.dart';
 import 'package:matterleast/domain/login_options.dart';
 import 'package:matterleast/screens/add_server/add_server_controller.dart';
@@ -28,6 +29,7 @@ class LoginScreen extends ConsumerStatefulWidget {
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _loginId = TextEditingController();
+  final _loginIdFocus = FocusNode();
   final _password = TextEditingController();
   final _code = TextEditingController();
   var _showPassword = false;
@@ -47,13 +49,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _offerLastLoginId() async {
     final last = await ref.read(appDatabaseProvider).lastLoginId(_url);
-    if (!mounted || last == null || _loginId.text.isNotEmpty) return;
-    _loginId.text = last;
+    if (!mounted || _loginId.text.isNotEmpty) return;
+    if (last != null) {
+      _loginId.text = last;
+    } else if (isDesktop) {
+      _loginIdFocus.requestFocus();
+    }
   }
 
   @override
   void dispose() {
     _loginId.dispose();
+    _loginIdFocus.dispose();
     _password.dispose();
     _code.dispose();
     super.dispose();
@@ -208,6 +215,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       children: [
                         TextField(
                           controller: _loginId,
+                          focusNode: _loginIdFocus,
                           enabled: enabled && !state.mfaNeeded,
                           keyboardType: TextInputType.emailAddress,
                           autocorrect: false,

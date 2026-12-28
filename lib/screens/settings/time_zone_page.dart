@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:matterleast/app/platform.dart';
 import 'package:matterleast/data/time_zones.dart';
 import 'package:matterleast/domain/server_entry.dart';
 import 'package:matterleast/domain/user_profile.dart';
@@ -96,6 +97,7 @@ class _TimeZonePageState extends ConsumerState<TimeZonePage> {
               ),
               sliver: SliverToBoxAdapter(
                 child: SearchBar(
+                  autoFocus: isDesktop,
                   controller: _query,
                   hintText: 'Find a time zone',
                   leading: const Icon(Icons.search),

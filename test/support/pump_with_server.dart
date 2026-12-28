@@ -80,6 +80,7 @@ Future<ServerHarness> pumpWithServer(
   bool settle = true,
   bool trackRoutes = false,
   TransitionBuilder? builder,
+  Duration watchInterval = const Duration(milliseconds: 100),
 }) async {
   HttpOverrides.global = null;
   if (size != null) {
@@ -94,7 +95,7 @@ Future<ServerHarness> pumpWithServer(
   final harness = (await tester.runAsync(() async {
     final server = await FakeServer.start();
     server.handle = handle ?? emptyAnswer;
-    final session = await testSession(server);
+    final session = await testSession(server, watchInterval: watchInterval);
     await seed?.call(session);
     return ServerHarness(server, session, platform: platform);
   }))!;
