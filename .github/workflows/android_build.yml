@@ -396,7 +396,8 @@ jobs:
     name: Build for iOS
     needs: check
     if: needs.check.outputs.release == 'true' || inputs.platforms || github.event_name == 'schedule'
-    runs-on: macos-latest
+    # For the iOS 27 SDK, which macos-latest doesn't have.
+    runs-on: xcode-27
     environment: ${{ github.ref == 'refs/heads/main' && 'release' || '' }}
 
     steps:
