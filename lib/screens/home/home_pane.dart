@@ -139,6 +139,7 @@ class _HomePaneState extends ConsumerState<HomePane> {
         child: RefreshArea(
           onRefresh: _pull,
           child: CustomScrollView(
+            key: PageStorageKey(filter),
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               SliverToBoxAdapter(
@@ -281,6 +282,7 @@ class _FilterChips extends StatelessWidget {
       );
     }
     return SingleChildScrollView(
+      key: const PageStorageKey('chips'),
       scrollDirection: Axis.horizontal,
       padding: padding,
       child: Row(spacing: Spacing.sm, children: chips),

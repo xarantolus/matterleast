@@ -27,6 +27,8 @@ class TeamIcon extends ConsumerWidget {
   /// The team's `last_team_icon_update`, which makes each icon's address
   /// unique, so a cached one never goes stale.
   final int? iconUpdate;
+
+  /// Fills the initials; a picture stays as it is.
   final bool selected;
   final double size;
 
@@ -40,18 +42,8 @@ class TeamIcon extends ConsumerWidget {
     final url = serverUri(Uri.parse(serverUrl), 'api/v4/teams/$teamId/image', {
       '_': '$update',
     });
-    return Container(
-      width: size,
-      height: size,
-      foregroundDecoration: selected
-          ? BoxDecoration(
-              borderRadius: BorderRadius.circular(size / 4),
-              border: Border.all(
-                color: Theme.of(context).colorScheme.primary,
-                width: 2.5,
-              ),
-            )
-          : null,
+    return SizedBox.square(
+      dimension: size,
       child: SmoothClip(
         radius: size / 4,
         child: Image(

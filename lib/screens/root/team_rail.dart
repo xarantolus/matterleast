@@ -19,8 +19,10 @@ import 'package:matterleast/screens/you/you_page.dart';
 import 'package:matterleast/ui/app_sheet.dart';
 import 'package:matterleast/ui/context_menu.dart';
 import 'package:matterleast/ui/focus_region.dart';
+import 'package:matterleast/ui/hover_tint.dart';
 import 'package:matterleast/ui/initials_badge.dart';
 import 'package:matterleast/ui/mention_badge.dart';
+import 'package:matterleast/ui/motion.dart';
 import 'package:matterleast/ui/slide_route.dart';
 import 'package:matterleast/ui/team_icon.dart';
 import 'package:matterleast/ui/tokens.dart';
@@ -108,10 +110,12 @@ class _TeamRailState extends ConsumerState<TeamRail> {
                 tooltip: 'Home',
                 selected: target == null,
                 onPressed: () => showPlace(Navigator.of(context), null),
-                child: InitialsBadge(
-                  name: 'Home',
-                  icon: target == null ? Icons.home : Icons.home_outlined,
-                  selected: target == null,
+                child: _Tinted(
+                  child: InitialsBadge(
+                    name: 'Home',
+                    icon: target == null ? Icons.home : Icons.home_outlined,
+                    selected: target == null,
+                  ),
                 ),
               ),
             ),
@@ -159,7 +163,9 @@ class _TeamRailState extends ConsumerState<TeamRail> {
                     ),
                   ),
                 ),
-                child: InitialsBadge(name: server.displayName, faded: true),
+                child: _Tinted(
+                  child: InitialsBadge(name: server.displayName, faded: true),
+                ),
               ),
             if (_reordering)
               IconButton(
@@ -337,9 +343,11 @@ class _ServerTeamsState extends ConsumerState<_ServerTeams> {
         onMenu: widget.canReorder && !widget.reordering
             ? (at) => _menu(context, at, teamId: null, unread: false)
             : null,
-        child: InitialsBadge(
-          name: server.displayName,
-          selected: widget.serverSelected,
+        child: _Tinted(
+          child: InitialsBadge(
+            name: server.displayName,
+            selected: widget.serverSelected,
+          ),
         ),
       );
     }
@@ -442,12 +450,14 @@ class _TeamBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final icon = TeamIcon(
-      serverUrl: serverUrl,
-      teamId: team.id,
-      name: team.displayName,
-      iconUpdate: team.iconUpdate,
-      selected: selected,
+    final icon = _Tinted(
+      child: TeamIcon(
+        serverUrl: serverUrl,
+        teamId: team.id,
+        name: team.displayName,
+        iconUpdate: team.iconUpdate,
+        selected: selected,
+      ),
     );
     // The open team's counts are in its list already.
     if (selected) return icon;
@@ -504,43 +514,95 @@ class _RailButton extends StatelessWidget {
     final button = IconButton(
       tooltip: isDesktop || menu != null ? null : label,
       onPressed: onPressed,
+      // The icon takes the hover tint, in its own shape.
+      hoverColor: Colors.transparent,
+      style: IconButton.styleFrom(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
       icon: child,
     );
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: Spacing.xs),
-      child: GestureDetector(
-        onSecondaryTapUp: menu == null ? null : (d) => menu(d.globalPosition),
-        onLongPressStart: menu == null ? null : (d) => menu(d.globalPosition),
-        // Merged, so the button itself is the selected one.
-        child: MergeSemantics(
-          child: Semantics(
-            selected: selected,
-            child: isDesktop
-                ? Tooltip(
-                    richMessage: TextSpan(
-                      children: [
-                        TextSpan(
-                          text: tooltip,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        if (details != null) TextSpan(text: '\n$details'),
-                      ],
-                    ),
-                    positionDelegate: besideTarget,
-                    child: button,
-                  )
-                : menu != null
-                ? Tooltip(
-                    message: label,
-                    triggerMode: TooltipTriggerMode.manual,
-                    child: button,
-                  )
-                : button,
-          ),
+    final tappable = GestureDetector(
+      onSecondaryTapUp: menu == null ? null : (d) => menu(d.globalPosition),
+      onLongPressStart: menu == null ? null : (d) => menu(d.globalPosition),
+      // Merged, so the button itself is the selected one.
+      child: MergeSemantics(
+        child: Semantics(
+          selected: selected,
+          child: isDesktop
+              ? Tooltip(
+                  richMessage: TextSpan(
+                    children: [
+                      TextSpan(
+                        text: tooltip,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      if (details != null) TextSpan(text: '\n$details'),
+                    ],
+                  ),
+                  positionDelegate: besideTarget,
+                  child: button,
+                )
+              : menu != null
+              ? Tooltip(
+                  message: label,
+                  triggerMode: TooltipTriggerMode.manual,
+                  child: button,
+                )
+              : button,
         ),
       ),
     );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: Spacing.xs),
+      child: Stack(
+        children: [
+          SizedBox(width: railWidth, child: tappable),
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            child: _SelectedBar(shown: selected),
+          ),
+        ],
+      ),
+    );
   }
+}
+
+/// The bar at the window's edge beside the place shown; it grows in and
+/// shrinks away.
+class _SelectedBar extends StatelessWidget {
+  const _SelectedBar({required this.shown});
+
+  final bool shown;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: Center(
+      child: AnimatedContainer(
+        duration: motion(context, const Duration(milliseconds: 150)),
+        curve: Curves.easeOut,
+        width: 4,
+        height: shown ? 36 : 0,
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.primary,
+          borderRadius: const BorderRadius.horizontal(
+            right: Radius.circular(4),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// A rail icon that darkens under the mouse.
+class _Tinted extends StatelessWidget {
+  const _Tinted({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => HoverTint(radius: 10, child: child);
 }
 
 /// Places a tooltip to the right of its target.

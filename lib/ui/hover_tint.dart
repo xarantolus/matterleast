@@ -9,11 +9,15 @@ class HoverTint extends StatefulWidget {
   const HoverTint({
     required this.child,
     this.cursor = SystemMouseCursors.click,
+    this.radius = 0,
     super.key,
   });
 
   final Widget child;
   final MouseCursor cursor;
+
+  /// The corners of the shade.
+  final double radius;
 
   @override
   State<HoverTint> createState() => _HoverTintState();
@@ -36,7 +40,10 @@ class _HoverTintState extends State<HoverTint> {
       duration: motion(context, const Duration(milliseconds: 120)),
       builder: (context, tint, child) => DecoratedBox(
         position: DecorationPosition.foreground,
-        decoration: BoxDecoration(color: tint),
+        decoration: BoxDecoration(
+          color: tint,
+          borderRadius: BorderRadius.circular(widget.radius),
+        ),
         child: child,
       ),
       child: widget.child,

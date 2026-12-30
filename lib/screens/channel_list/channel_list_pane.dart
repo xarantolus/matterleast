@@ -52,7 +52,7 @@ class ChannelListPane extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => AnimatedSwitcher(
-    duration: motion(context, const Duration(milliseconds: 200)),
+    duration: motion(context, paneFade),
     child: _content(ref),
   );
 
@@ -110,8 +110,15 @@ class _ChannelListView extends ConsumerStatefulWidget {
 class _ChannelListViewState extends ConsumerState<_ChannelListView> {
   late List<CategorySection> _shown = _sections;
   var _atRest = true;
-  var _unreadsOnly = false;
+
+  /// Kept with the scroll position while the app runs.
+  late var _unreadsOnly =
+      PageStorage.maybeOf(context)?.readState(context, identifier: _filterId) ==
+      true;
   var _reordering = false;
+
+  String get _storageId => '${widget.url}/${widget.teamId}';
+  String get _filterId => '$_storageId/unreads';
 
   final _scroll = ScrollController();
   final _rows = <String, BuildContext>{};
@@ -279,6 +286,16 @@ class _ChannelListViewState extends ConsumerState<_ChannelListView> {
     teamId: widget.teamId,
   );
 
+  void _toggleUnreadsOnly() {
+    setState(() {
+      _unreadsOnly = !_unreadsOnly;
+      _shown = _sections;
+    });
+    PageStorage.maybeOf(context)
+        ?.writeState(context, _unreadsOnly, identifier: _filterId);
+    _checkUnread();
+  }
+
   void _setReordering(bool on) {
     setState(() => _reordering = on);
     if (!on) _checkUnread();
@@ -321,6 +338,7 @@ class _ChannelListViewState extends ConsumerState<_ChannelListView> {
     final scrollView = NotificationListener<ScrollNotification>(
       onNotification: _onScroll,
       child: CustomScrollView(
+        key: PageStorageKey(_storageId),
         controller: _scroll,
         slivers: [
           SliverToBoxAdapter(
@@ -355,11 +373,7 @@ class _ChannelListViewState extends ConsumerState<_ChannelListView> {
                     isSelected: _unreadsOnly,
                     icon: const Icon(Icons.mark_chat_unread_outlined),
                     selectedIcon: const Icon(Icons.mark_chat_unread),
-                    onPressed: () => setState(() {
-                      _unreadsOnly = !_unreadsOnly;
-                      _shown = _sections;
-                      _checkUnread();
-                    }),
+                    onPressed: _toggleUnreadsOnly,
                   ),
                 ],
               ),
@@ -697,6 +711,9 @@ class _FindChannelsState extends State<_FindChannels> {
           child: ExcludeFocus(
             child: ExcludeSemantics(
               child: SearchBar(
+                // Its field scrolls too and would overwrite the list's
+                // place.
+                key: PageStorageKey('find'),
                 hintText: 'Find channels',
                 leading: Icon(Icons.search),
                 elevation: WidgetStatePropertyAll(0),
