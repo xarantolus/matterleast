@@ -3,12 +3,14 @@ import 'dart:async';
 /// [fetch]'s result now, and again after [changes], but never more than once
 /// per [interval]: changes inside the interval are answered together at its
 /// end. A sync writes many times a second, and each answer is a query, a copy
-/// across isolates and a rebuild of whatever shows it. While paused it fetches
-/// nothing; changes from then are answered together on resume.
+/// across isolates and a rebuild of whatever shows it. With
+/// [restWhenPaused] it fetches nothing while paused and answers the changes
+/// from then together on resume.
 Stream<T> throttledWatch<T>(
   Stream<Object?> changes,
   Future<T> Function() fetch, {
   required Duration interval,
+  bool restWhenPaused = false,
 }) {
   late final StreamController<T> out;
   StreamSubscription<Object?>? subscription;
@@ -51,7 +53,7 @@ Stream<T> throttledWatch<T>(
       }, onError: out.addError);
       unawaited(run());
     },
-    onPause: () => paused = true,
+    onPause: () => paused = restWhenPaused,
     onResume: () {
       paused = false;
       runIfDue();

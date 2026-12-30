@@ -14,6 +14,7 @@ void main() {
         changes.stream,
         () async => ++fetched,
         interval: const Duration(milliseconds: 100),
+        restWhenPaused: true,
       ).listen(seen.add);
       clock.elapse(const Duration(seconds: 1));
       expect(seen, [1]);

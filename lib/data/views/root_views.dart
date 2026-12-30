@@ -52,6 +52,7 @@ class RootViews {
     ),
     () => _channelList(teamId),
     interval: const Duration(milliseconds: 300),
+    restWhenPaused: true,
   ).distinct();
 
   Future<List<RailTeam>> _railTeams() async {
