@@ -8,7 +8,7 @@ Matterleast is an unofficial Android, Windows and Linux client (and an unsigned 
 - Tablet layout in landscape
 - Different theming options: Matterleast colours, your Mattermost theme or Material You
 
-Other (obvious) features that exist: threads, reactions, file previews, sharing, search, custom emojis, bots, channel management and more.
+Other (obvious) features that exist: threads, reactions, file previews, sharing, search, custom emojis, voice calls, bots, channel management and more.
 
 ### Screenshots (dark/light mode)
 |                  Channel list                   |                  Conversation                   |                  Home inbox                   |
@@ -54,7 +54,8 @@ Alternatively, you can [download the APK file](https://github.com/xarantolus/mat
 ### iOS
 There is no App Store version. Each release has an unsigned [`matterleast.ipa`](https://github.com/xarantolus/matterleast/releases/latest/download/matterleast.ipa) that you sign and install yourself, see Apple's [running your app on a device](https://developer.apple.com/documentation/xcode/distributing-your-app-to-registered-devices) and Flutter's [iOS deployment](https://docs.flutter.dev/deployment/ios) docs. iOS has limits the other platforms don't: notifications while the app is closed come only when iOS lets the app check, and "Stay connected" doesn't exist.
 ### Limitations
-- Calls, Playbooks and Boards are not supported, nor are Apps framework forms and message translation.
+- Voice calls work, but you can't watch or share a screen in them.
+- Playbooks and Boards are not supported, nor are Apps framework forms and message translation.
 - Notifications don't go through Mattermost's push proxy, so new messages arrive when the app checks (about every 15 minutes) unless "Stay connected" is on.
 - No macOS version, and no App Store release; see [iOS](#ios).
 - The Windows and Linux app doesn't set you to "away" when you're inactive; you show as online while it runs, unless you pick a status yourself.
