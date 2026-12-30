@@ -29,6 +29,7 @@ import 'package:matterleast/ui/call_dock.dart';
 import 'package:matterleast/ui/content_page.dart';
 import 'package:matterleast/ui/delayed_spinner.dart';
 import 'package:matterleast/ui/empty_state.dart';
+import 'package:matterleast/ui/motion.dart';
 import 'package:matterleast/ui/progress_slot.dart';
 
 /// The rail of teams beside Home or the picked team's channel list.
@@ -92,7 +93,11 @@ class _RootScreenState extends ConsumerState<RootScreen> {
             showButton: true,
           ),
         ],
-        pane: HomePane(servers: servers, onSearch: _openSearch),
+        pane: HomePane(
+          key: const ValueKey('home'),
+          servers: servers,
+          onSearch: _openSearch,
+        ),
       );
     }
     // Only what this screen shows itself, so unread counts and a changed
@@ -126,6 +131,7 @@ class _RootScreenState extends ConsumerState<RootScreen> {
           TeamMenu(url: server.url, teamId: teamId, teamName: team.name ?? ''),
       ],
       pane: _ChannelListSlot(
+        key: ValueKey((server.url, teamId)),
         server: server,
         teamId: teamId,
         onFind: _openSearch,
@@ -141,6 +147,7 @@ class _ChannelListSlot extends ConsumerWidget {
     required this.server,
     required this.teamId,
     required this.onFind,
+    super.key,
   });
 
   final ServerEntry server;
@@ -151,9 +158,11 @@ class _ChannelListSlot extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final teamId = this.teamId;
     final status = ref.watch(syncStatusProvider(server.url)).value;
-    final list = teamId == null
+    final kept = teamId == null
         ? null
-        : ref.watch(channelListProvider(server.url, teamId)).value;
+        : ref.watch(channelListProvider(server.url, teamId));
+    // After signing in again the kept list may be another user's.
+    final list = (kept?.isReloading ?? false) ? null : kept?.value;
     final state = channelListState(
       list: list,
       status: status,
@@ -189,6 +198,8 @@ class _RootLayout extends ConsumerWidget {
 
   final List<ServerEntry> servers;
   final String title;
+
+  /// Keyed by place; another place fades in.
   final Widget pane;
   final String? teamId;
 
@@ -220,7 +231,16 @@ class _RootLayout extends ConsumerWidget {
                 children: [
                   if (bannerUrl case final url?)
                     AnnouncementBanner(url: url, teamId: teamId ?? ''),
-                  Expanded(child: pane),
+                  Expanded(
+                    child: AnimatedSwitcher(
+                      duration: motion(context, paneFade),
+                      layoutBuilder: (current, previous) => Stack(
+                        fit: StackFit.expand,
+                        children: [...previous, ?current],
+                      ),
+                      child: pane,
+                    ),
+                  ),
                   const CallDock(),
                 ],
               ),

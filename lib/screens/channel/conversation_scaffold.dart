@@ -131,7 +131,7 @@ class ConversationScaffold extends ConsumerWidget {
                               tween: Tween(begin: 0, end: 1),
                               duration: motion(
                                 context,
-                                const Duration(milliseconds: 250),
+                                const Duration(milliseconds: 150),
                               ),
                               curve: Curves.easeOut,
                               builder: (context, opacity, child) =>

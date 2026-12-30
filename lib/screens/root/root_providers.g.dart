@@ -92,12 +92,14 @@ final class RailTeamsFamily extends $Family
   String toString() => r'railTeamsProvider';
 }
 
-/// One team's channel list.
+/// One team's channel list, kept once shown so switching back to the team
+/// shows it at once. Nothing is read for it while no one looks.
 
 @ProviderFor(channelList)
 final channelListProvider = ChannelListFamily._();
 
-/// One team's channel list.
+/// One team's channel list, kept once shown so switching back to the team
+/// shows it at once. Nothing is read for it while no one looks.
 
 final class ChannelListProvider
     extends
@@ -107,14 +109,15 @@ final class ChannelListProvider
           Stream<ChannelList>
         >
     with $FutureModifier<ChannelList>, $StreamProvider<ChannelList> {
-  /// One team's channel list.
+  /// One team's channel list, kept once shown so switching back to the team
+  /// shows it at once. Nothing is read for it while no one looks.
   ChannelListProvider._({
     required ChannelListFamily super.from,
     required (String, String) super.argument,
   }) : super(
          retry: null,
          name: r'channelListProvider',
-         isAutoDispose: true,
+         isAutoDispose: false,
          dependencies: null,
          $allTransitiveDependencies: null,
        );
@@ -152,9 +155,10 @@ final class ChannelListProvider
   }
 }
 
-String _$channelListHash() => r'25376dcf9fd108f2cb00b1b8f48902b32b876550';
+String _$channelListHash() => r'8d2202a2767f4d59330af5de51b34e52fdd7b97e';
 
-/// One team's channel list.
+/// One team's channel list, kept once shown so switching back to the team
+/// shows it at once. Nothing is read for it while no one looks.
 
 final class ChannelListFamily extends $Family
     with $FunctionalFamilyOverride<Stream<ChannelList>, (String, String)> {
@@ -164,10 +168,11 @@ final class ChannelListFamily extends $Family
         name: r'channelListProvider',
         dependencies: null,
         $allTransitiveDependencies: null,
-        isAutoDispose: true,
+        isAutoDispose: false,
       );
 
-  /// One team's channel list.
+  /// One team's channel list, kept once shown so switching back to the team
+  /// shows it at once. Nothing is read for it while no one looks.
 
   ChannelListProvider call(String url, String teamId) =>
       ChannelListProvider._(argument: (url, teamId), from: this);

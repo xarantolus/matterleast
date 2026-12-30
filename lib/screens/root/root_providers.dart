@@ -18,8 +18,9 @@ Stream<List<RailTeam>> railTeams(Ref ref, String url) async* {
   yield* RootViews(session.db).railTeams();
 }
 
-/// One team's channel list.
-@riverpod
+/// One team's channel list, kept once shown so switching back to the team
+/// shows it at once. Nothing is read for it while no one looks.
+@Riverpod(keepAlive: true)
 Stream<ChannelList> channelList(Ref ref, String url, String teamId) async* {
   final session = await ref.watch(serverSessionProvider(url).future);
   yield* RootViews(session.db).channelList(teamId);

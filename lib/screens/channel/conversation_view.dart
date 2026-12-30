@@ -310,7 +310,10 @@ class _ConversationViewState extends ConsumerState<ConversationView> {
     }
     Widget built = switch (row) {
       MessageRow(:final post, :final compact, :final combined) => AppearOnce(
-        animate: _justArrived(state.arrived[row.key], DateTime.now()),
+        // Rows growing around a message jumped to would push it away.
+        animate:
+            _highlighted == null &&
+            _justArrived(state.arrived[row.key], DateTime.now()),
         child: _message(post, compact, combined, highlighted: highlighted),
       ),
       DaySeparator(:final day) => DaySeparatorTile(day: day),
