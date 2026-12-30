@@ -9,6 +9,7 @@ import 'package:matterleast/data/emoji/emoji.dart';
 import 'package:matterleast/data/images/image_rules.dart';
 import 'package:matterleast/data/server_db/server_database.dart';
 import 'package:matterleast/data/servers/server_session.dart';
+import 'package:matterleast/data/store/mappers.dart';
 import 'package:matterleast/data/sync/sync_runner.dart';
 import 'package:matterleast/data/views/channel_input.dart';
 import 'package:matterleast/domain/channel_list.dart';
@@ -397,7 +398,7 @@ class NotificationCheck {
         channelId: channelId,
         userId: userId,
         createAt: createAt,
-        message: post.message ?? '',
+        message: postText(post),
         rootId: post.rootId ?? '',
         type: post.type ?? '',
         deleted: post.deleteAt != null,

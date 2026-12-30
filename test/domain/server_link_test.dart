@@ -31,6 +31,18 @@ void main() {
     expect(parse('https://chat.example.test/_redirect/pl/nope'), isNull);
   });
 
+  test('a reminder about a direct message links to it without a team', () {
+    final link = ServerLink.post(server: chat, postId: id);
+    expect(parse('https://chat.example.test//pl/$id'), link);
+    expect(parse('https://tools.example.test/mm//pl/$id')?.server, sub);
+
+    final text = reminderText("Here's it: https://chat.example.test//pl/$id");
+    expect(text, "Here's it: https://chat.example.test/_redirect/pl/$id");
+    expect(firstPostLink(text, chat), link);
+    const usual = 'https://chat.example.test/crew/pl/$id';
+    expect(reminderText(usual), usual);
+  });
+
   test('channel and direct message links name what they open', () {
     expect(
       parse('https://chat.example.test/crew/channels/Town-Square'),

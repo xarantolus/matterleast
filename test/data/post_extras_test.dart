@@ -129,6 +129,23 @@ void main() {
       },
     );
 
+    test('in a reminder about a direct message, which names no team, shows '
+        'the message and a link that works', () async {
+      await permalinkPreviews(on: true);
+      await receive([
+        post(linkedId, 0, user: 'u2', message: 'gate code', channelId: other),
+      ], channelId: other);
+      await receive([
+        {
+          ...post('p1', 1, message: 'your reminder: $server//pl/$linkedId'),
+          'type': 'reminder',
+        },
+      ]);
+      final reminder = (await shown()).single;
+      expect(reminder.message, 'your reminder: $server/_redirect/pl/$linkedId');
+      expect(reminder.linked?.message, 'gate code');
+    });
+
     test(
       'shows nothing when the server turned permalink previews off',
       () async {

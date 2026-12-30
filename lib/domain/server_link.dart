@@ -8,7 +8,8 @@ part 'server_link.freezed.dart';
 sealed class ServerLink with _$ServerLink {
   /// `/<team>/pl/<post id>`, or a thread's `/<team>/threads/<post id>`;
   /// `/_redirect/pl/<post id>` (what agents link to) has no team, the post's
-  /// own is meant.
+  /// own is meant, as in the `//pl/<post id>` of a reminder about a direct
+  /// message.
   const factory ServerLink.post({
     required Uri server,
     required String postId,
@@ -92,10 +93,9 @@ ServerLink? parseServerLink(Uri uri, Iterable<Uri> knownServers) {
       _ => null,
     },
     [final team] => ServerLink.home(server: server, team: team),
-    ['_redirect', 'pl', final id] when _postId.hasMatch(id) => ServerLink.post(
-      server: server,
-      postId: id,
-    ),
+    ['pl', final id] || ['_redirect', 'pl', final id]
+        when _postId.hasMatch(id) =>
+      ServerLink.post(server: server, postId: id),
     [final team, 'pl' || 'threads', final id] when _postId.hasMatch(id) =>
       ServerLink.post(server: server, team: team, postId: id),
     [final team, 'channels', final name] => ServerLink.channel(
@@ -131,6 +131,12 @@ bool _startsWith(List<String> path, List<String> prefix) {
   }
   return true;
 }
+
+/// Pure: [message] of a reminder with a link that works in a browser too. For
+/// a direct message, which has no team, the server leaves the team's place in
+/// the link empty.
+String reminderText(String message) =>
+    message.replaceFirst(RegExp('//pl/(?=[a-z0-9]{26})'), '/_redirect/pl/');
 
 final _webLink = RegExp(r'''https?://[^\s<>()\[\]"'`]+''');
 

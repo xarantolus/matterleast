@@ -5,6 +5,7 @@ import 'package:matterleast/api/generated/export.dart' as api;
 import 'package:matterleast/api/json/broken_posts.dart';
 import 'package:matterleast/data/db/json_columns.dart';
 import 'package:matterleast/data/server_db/server_database.dart';
+import 'package:matterleast/domain/server_link.dart';
 import 'package:matterleast/log.dart';
 
 /// Pure mappings from API models to table companions. Fields the server did
@@ -266,6 +267,12 @@ PostsCompanion brokenPostCompanion(api.Post p, String problem) =>
       decodeProblem: Value(problem),
     );
 
+/// What a post says, as the app shows it.
+String postText(api.Post p) {
+  final message = p.message ?? '';
+  return p.type == 'reminder' ? reminderText(message) : message;
+}
+
 PostsCompanion postCompanion(api.Post p) => PostsCompanion(
   id: Value(p.id!),
   channelId: Value(p.channelId!),
@@ -276,7 +283,7 @@ PostsCompanion postCompanion(api.Post p) => PostsCompanion(
   editAt: Value(p.editAt),
   deleteAt: Value(p.deleteAt),
   type: Value(p.type ?? ''),
-  message: Value(p.message ?? ''),
+  message: Value(postText(p)),
   isPinned: Value(p.isPinned ?? false),
   replyCount: _opt(p.replyCount),
   lastReplyAt: _opt(p.lastReplyAt),
