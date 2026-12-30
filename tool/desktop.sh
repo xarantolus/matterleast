@@ -51,7 +51,9 @@ alive() { [[ -n ${1:-} ]] && kill -0 "$1" 2>/dev/null; }
 free_display() {
     local n
     for n in $(seq 20 60); do
-        if [[ ! -e /tmp/.X$n-lock && ! -e /tmp/.X11-unix/X$n ]]; then
+        # The network, and so X's abstract sockets, can be shared with others.
+        if [[ ! -e /tmp/.X$n-lock && ! -e /tmp/.X11-unix/X$n ]] &&
+            ! grep -qaE "@/tmp/.X11-unix/X$n( |\$)" /proc/net/unix; then
             echo ":$n"
             return
         fi
