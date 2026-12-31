@@ -495,6 +495,38 @@ void main() {
       });
     }
 
+    testWidgets('leaves what arrived before at its full height, back at the '
+        'bottom', (tester) async {
+      // Low enough for the way down to be a jump instead of a scroll.
+      tester.view.physicalSize = const Size(1400, 400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await start(
+        tester,
+        panes: true,
+        watchInterval: const Duration(milliseconds: 1),
+      );
+      server.handle = answer;
+      await open(tester);
+      await tester.runAsync(
+        () => session.store.applyLivePost(
+          api.Post.fromJson(post(201)),
+          fromSelf: false,
+          mentionsMe: false,
+        ),
+      );
+      await h.settle(tester);
+      final row = find.text('message 201');
+      final top = tester.getTopLeft(row).dy;
+      await pick(tester, 150);
+      expect(row, findsNothing);
+
+      await tester.tap(find.byTooltip('Jump to latest'));
+      await tester.pump();
+      expect(tester.getTopLeft(row).dy, top);
+      await h.close(tester);
+    });
+
     testWidgets('is shown when a thread hides its channel in a window '
         'without a thread pane', (tester) async {
       tester.view.physicalSize = const Size(1000, 800);

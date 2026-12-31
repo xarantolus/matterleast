@@ -308,12 +308,13 @@ class _ConversationViewState extends ConsumerState<ConversationView> {
         cached.dividerBelow == dividerBelow) {
       return cached.widget;
     }
+    // Rows growing around a message jumped to would push it away.
+    final arriving =
+        _highlighted == null &&
+        _justArrived(state.arrived[row.key], DateTime.now());
     Widget built = switch (row) {
       MessageRow(:final post, :final compact, :final combined) => AppearOnce(
-        // Rows growing around a message jumped to would push it away.
-        animate:
-            _highlighted == null &&
-            _justArrived(state.arrived[row.key], DateTime.now()),
+        animate: arriving,
         child: _message(post, compact, combined, highlighted: highlighted),
       ),
       DaySeparator(:final day) => DaySeparatorTile(day: day),
@@ -334,6 +335,8 @@ class _ConversationViewState extends ConsumerState<ConversationView> {
         child: built,
       );
     }
+    // Kept, it would arrive again whenever it scrolls back into view.
+    if (arriving) return built;
     _built[row.key] = (
       row: row,
       highlighted: highlighted,
