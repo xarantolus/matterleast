@@ -191,9 +191,12 @@ class _InlineTextState extends State<InlineText> {
     for (final (i, part) in widget.inlines.indexed) {
       switch (part) {
         case TextPart(:final text, :final marks, :final link, :final highlight):
+          final onMarkedWord = link == null && highlight != Highlight.none
+              ? env?.onMarkedWord
+              : null;
           spans.add(
             hoverable(
-              linkKey(link),
+              onMarkedWord == null ? linkKey(link) : ('part', i),
               TextSpan(
                 text: text,
                 style: styled(marks, link: link).copyWith(
@@ -203,8 +206,14 @@ class _InlineTextState extends State<InlineText> {
                     Highlight.keyword => tokens.keywordWash,
                   },
                 ),
-                recognizer: linkTap(i, link),
+                recognizer: onMarkedWord == null
+                    ? linkTap(i, link)
+                    : (_recognizer<TapGestureRecognizer>((
+                        'marked',
+                        i,
+                      ), TapGestureRecognizer.new)..onTap = onMarkedWord),
               ),
+              underlineOnly: onMarkedWord != null,
             ),
           );
         case CodePart(:final text, :final marks, :final link):

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matterleast/app/platform.dart';
@@ -15,9 +17,16 @@ import 'package:matterleast/ui/try_action.dart';
 
 /// The account's notification settings on one server.
 class NotificationSettingsPage extends ConsumerStatefulWidget {
-  const NotificationSettingsPage({required this.server, super.key});
+  const NotificationSettingsPage({
+    required this.server,
+    this.atMentions = false,
+    super.key,
+  });
 
   final ServerEntry server;
+
+  /// Opens scrolled to the words that mention the user.
+  final bool atMentions;
 
   @override
   ConsumerState<NotificationSettingsPage> createState() =>
@@ -76,140 +85,188 @@ class _NotificationSettingsPageState
     ServerFeatures? features,
   ) {
     final keys = props.mentionKeys(username);
+    final highlighted = props.highlightWords;
     final enabled = !_saving;
-    return ListView(
+    return SingleChildScrollView(
       padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
-      children: [
-        if (isDesktop)
-          const ComputerNotifications()
-        else
-          const PhoneNotifications(),
-        SettingsHeader('Saved on the server · ${widget.server.displayName}'),
-        ListTile(
-          enabled: enabled,
-          title: const Text('Notify me about'),
-          subtitle: Text(props.push.label),
-          onTap: () async {
-            final level = await pickOne(
-              context,
-              title: 'Notify me about',
-              options: PushLevel.values,
-              current: props.push,
-              label: (l) => l.label,
-            );
-            if (level != null) await _save(props, props.withPush(level));
-          },
-        ),
-        SwitchListTile.adaptive(
-          title: const Text('Replies in threads I follow'),
-          value: props.threadReplies,
-          onChanged: enabled
-              ? (on) => _save(props, props.withThreadReplies(on))
-              : null,
-        ),
-        ListTile(
-          enabled: enabled,
-          title: const Text('Notify me while I am'),
-          subtitle: Text(props.pushTrigger.label),
-          onTap: () async {
-            final trigger = await pickOne(
-              context,
-              title: 'Notify me while I am',
-              options: PushTrigger.values,
-              current: props.pushTrigger,
-              label: (t) => t.label,
-            );
-            if (trigger != null) {
-              await _save(props, props.withPushTrigger(trigger));
-            }
-          },
-        ),
-        const SettingsHeader('Mentions'),
-        SwitchListTile.adaptive(
-          title: const Text('My first name'),
-          value: props.firstName,
-          onChanged: enabled
-              ? (on) => _save(props, props.withFirstName(on))
-              : null,
-        ),
-        SwitchListTile.adaptive(
-          title: const Text('My username'),
-          subtitle: Text('"$username", any capitalisation'),
-          value: props.usernameMention(username),
-          onChanged: enabled
-              ? (on) => _save(props, props.withUsernameMention(username, on))
-              : null,
-        ),
-        SwitchListTile.adaptive(
-          title: const Text('@channel, @all and @here'),
-          value: props.channelWide,
-          onChanged: enabled
-              ? (on) => _save(props, props.withChannelWide(on))
-              : null,
-        ),
-        ListTile(
-          enabled: enabled,
-          title: const Text('Other words'),
-          subtitle: Text(keys.isEmpty ? 'None' : keys.join(', ')),
-          onTap: () async {
-            final text = await promptText(
-              context,
-              title: 'Words that mention you',
-              initial: keys.join(', '),
-              helper: 'Separate words with commas',
-              capitalization: TextCapitalization.none,
-            );
-            if (text == null) return;
-            await _save(
-              props,
-              props.withMentionKeys(username, parseMentionKeys(text)),
-            );
-          },
-        ),
-        if (features?.emailNotifications ?? false) ...[
-          const SettingsHeader('Email'),
-          SwitchListTile.adaptive(
-            title: const Text('Email notifications'),
-            subtitle: const Text(
-              'Mentions and direct messages while you are away or offline',
-            ),
-            value: props.email,
-            onChanged: enabled
-                ? (on) => _save(props, props.withEmail(on))
-                : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (isDesktop)
+            const ComputerNotifications()
+          else
+            const PhoneNotifications(),
+          SettingsHeader('Saved on the server · ${widget.server.displayName}'),
+          ListTile(
+            enabled: enabled,
+            title: const Text('Notify me about'),
+            subtitle: Text(props.push.label),
+            onTap: () async {
+              final level = await pickOne(
+                context,
+                title: 'Notify me about',
+                options: PushLevel.values,
+                current: props.push,
+                label: (l) => l.label,
+              );
+              if (level != null) await _save(props, props.withPush(level));
+            },
           ),
-        ],
-        if (features?.automaticReplies ?? false) ...[
-          const SettingsHeader('Automatic replies'),
           SwitchListTile.adaptive(
-            title: const Text('Reply automatically'),
-            subtitle: const Text(
-              'Answers direct messages for you and sets your status to out '
-              'of office',
-            ),
-            value: props.autoReply,
+            title: const Text('Replies in threads I follow'),
+            value: props.threadReplies,
             onChanged: enabled
-                ? (on) => _save(props, props.withAutoReply(on))
+                ? (on) => _save(props, props.withThreadReplies(on))
                 : null,
           ),
           ListTile(
             enabled: enabled,
-            title: const Text('Message'),
-            subtitle: Text(props.autoReplyMessage),
+            title: const Text('Notify me while I am'),
+            subtitle: Text(props.pushTrigger.label),
+            onTap: () async {
+              final trigger = await pickOne(
+                context,
+                title: 'Notify me while I am',
+                options: PushTrigger.values,
+                current: props.pushTrigger,
+                label: (t) => t.label,
+              );
+              if (trigger != null) {
+                await _save(props, props.withPushTrigger(trigger));
+              }
+            },
+          ),
+          if (widget.atMentions) const _StartHere(),
+          const SettingsHeader('Mentions'),
+          SwitchListTile.adaptive(
+            title: const Text('My first name'),
+            value: props.firstName,
+            onChanged: enabled
+                ? (on) => _save(props, props.withFirstName(on))
+                : null,
+          ),
+          SwitchListTile.adaptive(
+            title: const Text('My username'),
+            subtitle: Text('"$username", any capitalisation'),
+            value: props.usernameMention(username),
+            onChanged: enabled
+                ? (on) => _save(props, props.withUsernameMention(username, on))
+                : null,
+          ),
+          SwitchListTile.adaptive(
+            title: const Text('@channel, @all and @here'),
+            value: props.channelWide,
+            onChanged: enabled
+                ? (on) => _save(props, props.withChannelWide(on))
+                : null,
+          ),
+          ListTile(
+            enabled: enabled,
+            title: const Text('Other words'),
+            subtitle: Text(keys.isEmpty ? 'None' : keys.join(', ')),
             onTap: () async {
               final text = await promptText(
                 context,
-                title: 'Automatic reply',
-                initial: props.autoReplyMessage,
-                minLines: 3,
-                maxLines: 6,
+                title: 'Words that mention you',
+                initial: keys.join(', '),
+                helper: 'Separate words with commas',
+                capitalization: TextCapitalization.none,
               );
               if (text == null) return;
-              await _save(props, props.withAutoReply(props.autoReply, text));
+              await _save(
+                props,
+                props.withMentionKeys(username, parseMentionKeys(text)),
+              );
             },
           ),
+          if ((features?.highlightWords ?? false) || highlighted.isNotEmpty)
+            ListTile(
+              enabled: enabled,
+              title: const Text('Words to highlight without notifying'),
+              subtitle: Text(
+                highlighted.isEmpty ? 'None' : highlighted.join(', '),
+              ),
+              onTap: () async {
+                final text = await promptText(
+                  context,
+                  title: 'Words to highlight',
+                  initial: highlighted.join(', '),
+                  helper: 'Separate words with commas',
+                  capitalization: TextCapitalization.none,
+                );
+                if (text == null) return;
+                await _save(
+                  props,
+                  props.withHighlightWords(parseHighlightWords(text)),
+                );
+              },
+            ),
+          if (features?.emailNotifications ?? false) ...[
+            const SettingsHeader('Email'),
+            SwitchListTile.adaptive(
+              title: const Text('Email notifications'),
+              subtitle: const Text(
+                'Mentions and direct messages while you are away or offline',
+              ),
+              value: props.email,
+              onChanged: enabled
+                  ? (on) => _save(props, props.withEmail(on))
+                  : null,
+            ),
+          ],
+          if (features?.automaticReplies ?? false) ...[
+            const SettingsHeader('Automatic replies'),
+            SwitchListTile.adaptive(
+              title: const Text('Reply automatically'),
+              subtitle: const Text(
+                'Answers direct messages for you and sets your status to out '
+                'of office',
+              ),
+              value: props.autoReply,
+              onChanged: enabled
+                  ? (on) => _save(props, props.withAutoReply(on))
+                  : null,
+            ),
+            ListTile(
+              enabled: enabled,
+              title: const Text('Message'),
+              subtitle: Text(props.autoReplyMessage),
+              onTap: () async {
+                final text = await promptText(
+                  context,
+                  title: 'Automatic reply',
+                  initial: props.autoReplyMessage,
+                  minLines: 3,
+                  maxLines: 6,
+                );
+                if (text == null) return;
+                await _save(props, props.withAutoReply(props.autoReply, text));
+              },
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
+}
+
+/// Scrolls the page to itself once it first shows.
+class _StartHere extends StatefulWidget {
+  const _StartHere();
+
+  @override
+  State<_StartHere> createState() => _StartHereState();
+}
+
+class _StartHereState extends State<_StartHere> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(Scrollable.ensureVisible(context));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }

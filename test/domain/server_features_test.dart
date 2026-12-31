@@ -395,4 +395,15 @@ void main() {
       expect(p.forGuests, isFalse);
     });
   });
+
+  test('words to highlight are offered with a licence that includes them', () {
+    bool offered(Map<String, Object?> license) =>
+        features({'Version': '12.0.1'}, license: license).highlightWords;
+    expect(offered({}), isFalse);
+    expect(offered({'IsLicensed': 'true', 'SkuShortName': 'starter'}), isFalse);
+    expect(
+      offered({'IsLicensed': 'true', 'SkuShortName': 'professional'}),
+      isTrue,
+    );
+  });
 }

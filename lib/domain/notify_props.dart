@@ -105,6 +105,13 @@ class NotifyProps {
         k,
   ];
 
+  /// Words marked in messages without notifying.
+  List<String> get highlightWords =>
+      parseHighlightWords(raw['highlight_keys'] ?? '');
+
+  NotifyProps withHighlightWords(Iterable<String> words) =>
+      withValue('highlight_keys', {...words}.join(','));
+
   NotifyProps withValue(String key, String value) =>
       NotifyProps({...raw, key: value});
 
@@ -156,6 +163,12 @@ class NotifyProps {
     return withValue('mention_keys', words.join(','));
   }
 }
+
+/// Splits what the user typed into highlight words, which may hold spaces.
+List<String> parseHighlightWords(String text) => [
+  for (final word in text.split(','))
+    if (word.trim().isNotEmpty) word.trim(),
+];
 
 /// Splits what the user typed into mention words.
 List<String> parseMentionKeys(String text) => [

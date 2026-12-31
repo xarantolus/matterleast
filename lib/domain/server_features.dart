@@ -87,6 +87,9 @@ abstract class ServerFeatures with _$ServerFeatures {
     /// each channel's permissions decide who may.
     @Default(false) bool groupMentions,
 
+    /// Words can be marked in messages without notifying.
+    @Default(false) bool highlightWords,
+
     /// Channels can have a bar of bookmarked links and files.
     @Default(false) bool bookmarks,
 
@@ -312,6 +315,7 @@ ServerFeatures serverFeatures({
         !turnedOff.contains(OptionalFeature.postReminders),
     groupMentions:
         licensed && !turnedOff.contains(OptionalFeature.groupMentions),
+    highlightWords: licensed && license.skuShortName != 'starter',
     bookmarks:
         licensed &&
         flagOn(config, 'ChannelBookmarks', removedIn: flagsRemovedIn) &&

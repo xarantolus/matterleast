@@ -21,7 +21,9 @@ import 'package:matterleast/markdown/post_doc.dart';
 import 'package:matterleast/screens/channel/edit_history_sheet.dart';
 import 'package:matterleast/screens/channel/link_opener.dart';
 import 'package:matterleast/screens/open_channel.dart';
+import 'package:matterleast/screens/open_page.dart';
 import 'package:matterleast/screens/search/open_search.dart';
+import 'package:matterleast/screens/settings/notification_settings_page.dart';
 import 'package:matterleast/screens/you/user_profile_sheet.dart';
 import 'package:matterleast/ui/emoji_glyph.dart';
 import 'package:matterleast/ui/markdown/post_environment.dart';
@@ -260,6 +262,18 @@ class _MessageEnvironmentState extends ConsumerState<MessageEnvironment> {
     ),
   );
 
+  Future<void> _onMarkedWord() async {
+    final navigator = Navigator.of(context);
+    final servers = await readOnce(ref, serversProvider.future);
+    final server = servers.where((s) => s.url == widget.url).firstOrNull;
+    if (server == null) return;
+    await openPage(
+      navigator,
+      NotificationSettingsPage(server: server, atMentions: true),
+      popout: true,
+    );
+  }
+
   void _onLink(LinkTarget target) => widget._openLink(context, ref, target);
 
   Future<String?> _onAction(PostActionRequest request) =>
@@ -323,6 +337,7 @@ class _MessageEnvironmentState extends ConsumerState<MessageEnvironment> {
       onChannel: _onChannel,
       onLink: _onLink,
       onHashtag: _onHashtag,
+      onMarkedWord: _onMarkedWord,
       onEditHistory: _onEditHistory,
       customEmoji: _emojiLookup(emoji.value ?? const {}, resolver),
       image: _image,

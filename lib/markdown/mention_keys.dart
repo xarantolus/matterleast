@@ -50,10 +50,7 @@ class MentionKeys {
     }
     return MentionKeys(
       mentions: mentions,
-      highlights: [
-        for (final key in (props.raw['highlight_keys'] ?? '').split(','))
-          if (key.trim().isNotEmpty) key.trim(),
-      ],
+      highlights: props.highlightWords,
       broadcast: props.raw['channel'] != 'false',
     );
   }

@@ -22,6 +22,7 @@ class PostEnvironment extends InheritedWidget {
     this.mmBlocks = false,
     this.onAction,
     this.onHashtag,
+    this.onMarkedWord,
     this.onEditHistory,
     this.acknowledgements = false,
     this.broadcastHighlight = false,
@@ -43,6 +44,9 @@ class PostEnvironment extends InheritedWidget {
 
   /// Searches for a hashtag; null leaves hashtags as plain text.
   final ValueChanged<String>? onHashtag;
+
+  /// Opens where the words marked for the reader are chosen.
+  final VoidCallback? onMarkedWord;
 
   /// The image of a custom emoji in a square of [size], or null when the
   /// name is not a known custom emoji.
@@ -90,6 +94,7 @@ class PostEnvironment extends InheritedWidget {
       mmBlocks != old.mmBlocks ||
       onAction != old.onAction ||
       onHashtag != old.onHashtag ||
+      onMarkedWord != old.onMarkedWord ||
       onEditHistory != old.onEditHistory ||
       acknowledgements != old.acknowledgements ||
       broadcastHighlight != old.broadcastHighlight;
