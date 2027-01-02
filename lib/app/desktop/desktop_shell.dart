@@ -104,6 +104,8 @@ class DesktopShell with WindowListener {
       });
     await windowManager.show();
     await windowManager.focus();
+    // A window that opens behind others is never told that it has no focus.
+    _focus.value = await windowManager.isFocused();
     return shell;
   }
 
