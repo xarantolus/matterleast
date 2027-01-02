@@ -47,6 +47,46 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  for (final (name, count, height, at, offset, centre) in [
+    ('near the newest row', 30, 45.0, 2, 450.0, false),
+    ('above one tall row', 30, 250.0, 1, 450.0, false),
+    ('near the oldest row', 8, 100.0, 7, 450.0, false),
+    ('centred in a short list', 3, 45.0, 1, 300.0, true),
+  ]) {
+    testWidgets('opened $name, its first frame is where it stays', (
+      tester,
+    ) async {
+      final tops = <double>{};
+      var watching = true;
+      void watch() => tester.binding.addPostFrameCallback((_) {
+        if (!watching) return;
+        if (find.text('row $at').evaluate().isNotEmpty) {
+          tops.add(topOf(tester, at));
+        }
+        watch();
+      });
+      watch();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AnchoredList<Item>(
+            rows: [for (var id = 0; id < count; id++) (id: id, height: height)],
+            keyOf: (r) => r.id,
+            controller: controller,
+            initialAnchor: (key: at, offset: offset),
+            centreInitial: centre,
+            itemBuilder: (_, r) =>
+                SizedBox(height: r.height, child: Text('row ${r.id}')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.pump();
+      watching = false;
+
+      expect(tops, hasLength(1));
+    });
+  }
+
   testWidgets('opens at the newest row, at the bottom', (tester) async {
     await tester.pumpWidget(list(rowsFrom(100, 1)));
     await tester.pumpAndSettle();

@@ -157,6 +157,7 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
   late final _AnchoredController _scroll;
   final _centerKey = GlobalKey();
   final _edgeKey = GlobalKey();
+  final _newerKey = GlobalKey();
   // Desktop has no overscroll: a pulled-past list would leave the screen.
   late final _physics = _KeepInRangePhysics(
     oldestTop: _oldestTop,
@@ -171,14 +172,11 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
     if (!_scroll.hasClients) return null;
     final p = _scroll.position;
     if (!p.hasContentDimensions) return null;
-    double extentOf(BuildContext? context) {
-      final sliver = context?.findRenderObject() as RenderSliver?;
-      return sliver?.geometry?.scrollExtent ?? 0;
-    }
-
-    final above =
-        extentOf(_centerKey.currentContext) + extentOf(_edgeKey.currentContext);
-    final top = math.max(p.minScrollExtent, above - p.viewportDimension);
+    // The position's own minimum is unknown while the split is pending.
+    final top = math.max(
+      0 - _extentOf(_newerKey),
+      _above - p.viewportDimension,
+    );
     // An opened row grows downwards, even into a short list's space above
     // its oldest row.
     if (_openedAt case (:final anchor, :final pixels) when anchor == _anchor) {
@@ -189,6 +187,14 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
       }
     }
     return top;
+  }
+
+  /// The height of the anchor, the rows above it and the older edge.
+  double get _above => _extentOf(_centerKey) + _extentOf(_edgeKey);
+
+  double _extentOf(GlobalKey sliver) {
+    final render = sliver.currentContext?.findRenderObject() as RenderSliver?;
+    return render?.geometry?.scrollExtent ?? 0;
   }
 
   /// How far the wheel may turn towards the oldest and the newest row.
@@ -230,6 +236,9 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
   /// The row the next layout places by its height, in time for its first
   /// frame.
   ({Object key, bool centre})? _placing;
+
+  /// The list opened or jumped; the place asked for may be past its content.
+  var _unchecked = true;
   final _heights = <Object, double>{};
 
   /// A jump was made that isn't laid out yet: the rows still measure as they
@@ -647,6 +656,7 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
       _pendingCentre = null;
       _placing = (key: key, centre: false);
     });
+    _unchecked = true;
     _setPixels(-offset);
     _jumping = true;
     WidgetsBinding.instance.addPostFrameCallback((_) => _settle());
@@ -684,8 +694,20 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
   /// Where the row jumped to goes, asked once its height is known; null to
   /// leave it. A place saved inside a message that filled the screen would
   /// miss it when it is cut or was edited shorter since, so then it is
-  /// centred.
-  double? _takePlaced(ScrollMetrics at) {
+  /// centred. Nor does it leave a gap past the newest or oldest row, which
+  /// would show for a frame.
+  double? _takePlaced(ScrollMetrics at, double newest) {
+    final asked = _placeOf(at);
+    if (!_unchecked) return asked;
+    final pixels = asked ?? at.pixels;
+    final oldest = math.max(newest, _above - at.viewportDimension);
+    final to = math.min(math.max(pixels, newest), oldest);
+    // Moved, more rows may be laid out, which the next pass measures.
+    _unchecked = to != at.pixels;
+    return to;
+  }
+
+  double? _placeOf(ScrollMetrics at) {
     final placing = _placing;
     final height = _heights[placing?.key];
     if (placing == null || height == null) return null;
@@ -853,6 +875,7 @@ class _AnchoredListState<T> extends State<AnchoredList<T>> {
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: [
         SliverList(
+          key: _newerKey,
           delegate: SliverChildBuilderDelegate(
             (context, i) => _row(context, anchor - 1 - i),
             childCount: math.min(anchor, rows.length),
@@ -910,7 +933,7 @@ class _AnchoredController extends ScrollController {
 
   final bool Function() splitPending;
   final ({double older, double newer}) Function() wheelRoom;
-  final double? Function(ScrollMetrics at) takePlaced;
+  final double? Function(ScrollMetrics at, double newest) takePlaced;
 
   void place(double pixels) {
     for (final position in positions.whereType<_AnchoredPosition>()) {
@@ -951,7 +974,7 @@ class _AnchoredPosition extends ScrollPositionWithSingleContext {
 
   final bool Function() splitPending;
   final ({double older, double newer}) Function() wheelRoom;
-  final double? Function(ScrollMetrics at) takePlaced;
+  final double? Function(ScrollMetrics at, double newest) takePlaced;
 
   /// Correcting the pixels alone lays nothing out, so a jump to the row that
   /// is the anchor already would show only with the next scroll.
@@ -963,7 +986,7 @@ class _AnchoredPosition extends ScrollPositionWithSingleContext {
   @override
   bool applyContentDimensions(double minScrollExtent, double maxScrollExtent) {
     // The rows are measured by now; false lays them out again from there.
-    if (takePlaced(this) case final to? when to != pixels) {
+    if (takePlaced(this, minScrollExtent) case final to? when to != pixels) {
       correctPixels(to);
       return false;
     }
