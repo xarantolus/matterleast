@@ -57,8 +57,13 @@ class ConversationView extends ConsumerStatefulWidget {
     this.onOpenThread,
     this.composer,
     this.list,
+    this.ready = true,
     super.key,
   });
+
+  /// Whether what shows above the list is known, so it takes its room before
+  /// the messages do.
+  final bool ready;
 
   /// The list's controller, when keys outside the view scroll it.
   final AnchoredListController? list;
@@ -258,6 +263,7 @@ class _ConversationViewState extends ConsumerState<ConversationView> {
         ? null
         : ref.watch(composer.select((v) => v.editing?.id));
     final host = hostOf(widget.url);
+    if (!widget.ready) return const DelayedSpinner();
     return switch (conversationBody(state, host: host)) {
       BodyLoading() => const DelayedSpinner(),
       BodyFailed(:final text) => EmptyState(

@@ -182,6 +182,12 @@ class ServerConnection {
   /// stops being live they clear, and they come back only from fresh data.
   ValueListenable<bool> get live => _live;
 
+  /// Whether what is stored may lack messages a server that answers has:
+  /// events were missed, or none came in yet.
+  bool get mayLack =>
+      server.reach.reachable.value &&
+      !(_live.value && _synced && _doubts == _settled);
+
   final _catchingUp = ValueNotifier(false);
 
   /// The app came back and the socket is connecting again, or what it may

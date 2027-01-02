@@ -20,6 +20,10 @@ abstract class ConversationState with _$ConversationState {
     /// The refresh after opening is running.
     @Default(false) bool refreshing,
     ApiError? refreshFailure,
+
+    /// The server has, or may have, newer messages than the stored ones: the
+    /// list waits a moment for them, as they would push away what it shows.
+    @Default(false) bool behind,
     @Default(false) bool loadingOlder,
     ApiError? olderFailure,
 
@@ -82,7 +86,7 @@ final class BodyReady extends ConversationBody {
 
 ConversationBody conversationBody(ConversationState s, {required String host}) {
   final window = s.window;
-  if (window == null) return const BodyLoading();
+  if (window == null || s.behind) return const BodyLoading();
   final shown = window.posts.isNotEmpty || window.root != null;
   if (shown) return const BodyReady();
   if (window.loaded && window.reachesStart) return const BodyEmpty();
@@ -95,9 +99,9 @@ ConversationBody conversationBody(ConversationState s, {required String host}) {
 /// The quiet line under the title: why the shown messages may be stale,
 /// else the partner's presence (while [presenceKnown]) and custom status
 /// for a direct message, the members' names for a group message, the
-/// member count otherwise. A direct message keeps the line, empty if need
-/// be, so the title doesn't move when presence comes and goes.
-String? conversationSubtitle(
+/// member count otherwise. The line stays, empty while there is nothing to
+/// say, so the title doesn't move.
+String conversationSubtitle(
   ConversationState s, {
   UserProfile? partner,
   bool presenceKnown = false,
@@ -107,7 +111,7 @@ String? conversationSubtitle(
   if (liveNotice != null) return liveNotice;
   switch (s.window?.channelType) {
     case 'D':
-      if (partner == null) return null;
+      if (partner == null) return '';
       final text = partner.customStatus?.text ?? '';
       return [
         if (presenceKnown) presenceLabel(partner.status),
@@ -115,10 +119,10 @@ String? conversationSubtitle(
       ].join(' · ');
     case 'G':
       final names = s.window?.channelName ?? '';
-      return names.isEmpty ? null : names;
+      return names;
   }
   final count = s.window?.memberCount;
-  if (count == null) return null;
+  if (count == null) return '';
   return count == 1 ? '1 member' : '$count members';
 }
 

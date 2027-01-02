@@ -20,16 +20,14 @@ class ChannelBannerStrip extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final allowed =
-        ref.watch(
-          featuresProvider(url).select((f) => f.value?.channelBanners),
-        ) ??
-        false;
-    final info = allowed
-        ? ref.watch(channelInfoProvider(url, channelId)).value
-        : null;
-    final banner = info?.banner;
-    if (info == null || banner == null) return const BannerSlot(child: null);
+    final allowed = ref.watch(
+      featuresProvider(url).select((f) => f.value?.channelBanners),
+    );
+    final info = ref.watch(channelInfoProvider(url, channelId)).value;
+    // No slot yet, so a banner that was there all along doesn't slide in.
+    if (allowed == null || info == null) return const SizedBox.shrink();
+    final banner = allowed ? info.banner : null;
+    if (banner == null) return const BannerSlot(child: null);
     final scheme = Theme.of(context).colorScheme;
     final colours = bannerColours(
       banner.colour,

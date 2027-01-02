@@ -1,8 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matterleast/app/call_providers.dart';
+import 'package:matterleast/app/extras_providers.dart';
 import 'package:matterleast/app/live_providers.dart';
 import 'package:matterleast/app/platform.dart';
+import 'package:matterleast/app/providers.dart';
 import 'package:matterleast/domain/calls.dart';
 import 'package:matterleast/domain/conversation_open.dart';
 import 'package:matterleast/domain/post_list.dart';
@@ -55,8 +57,9 @@ class ChannelScreen extends ConsumerWidget {
     final window = state.window;
     // The title comes from the channel itself, so every way of opening it
     // shows the same one; [title] only covers the moment before it is known.
-    final name =
-        ref.watch(channelInfoProvider(url, channelId)).value?.title ?? title;
+    final info = ref.watch(channelInfoProvider(url, channelId));
+    final name = info.value?.title ?? title;
+    bool known(AsyncValue<Object?> v) => v.hasValue || v.hasError;
     final partnerId = window?.partnerId;
     final partner = partnerId == null
         ? null
@@ -162,6 +165,10 @@ class ChannelScreen extends ConsumerWidget {
           BookmarkBar(url: url, channelId: channelId),
         ],
       ),
+      headerReady:
+          known(info) &&
+          known(ref.watch(featuresProvider(url))) &&
+          known(ref.watch(channelBookmarksProvider(url, channelId))),
       composerHint: 'Write to $name',
       dropTarget: name,
       focusComposer: focusComposerOnOpen(

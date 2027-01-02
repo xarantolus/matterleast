@@ -161,6 +161,50 @@ class ConversationViews {
     );
   }
 
+  /// The server time of the newest stored message the channel, or the thread
+  /// of [rootId], shows.
+  Future<DateTime?> newestShown(String channelId, {String? rootId}) async {
+    final roots = rootId == null && await db.collapsedThreads();
+    final newest = db.posts.createAt.max();
+    final ms =
+        await (db.selectOnly(db.posts)
+              ..addColumns([newest])
+              ..where(
+                db.posts.sendState.isNull() &
+                    db.posts.deleteAt.isNull() &
+                    (rootId == null
+                        ? db.posts.channelId.equals(channelId)
+                        : db.posts.rootId.equals(rootId)) &
+                    (roots ? db.posts.rootId.equals('') : const Constant(true)),
+              ))
+            .map((row) => row.read(newest))
+            .getSingle();
+    return ms == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
+  }
+
+  /// Whether the server told of a newer message than any stored one.
+  Future<bool> misses(String channelId, {String? rootId}) async {
+    final DateTime? known;
+    if (rootId == null) {
+      final channel = await (db.select(
+        db.channels,
+      )..where((c) => c.id.equals(channelId))).getSingleOrNull();
+      known = await db.collapsedThreads()
+          ? channel?.lastRootPostAt
+          : channel?.lastPostAt;
+    } else {
+      final root = await (db.select(
+        db.posts,
+      )..where((p) => p.id.equals(rootId))).getSingleOrNull();
+      known = root?.lastReplyAt;
+    }
+    if (known == null) return false;
+    final stored = await newestShown(channelId, rootId: rootId);
+    return stored != null && known.isAfter(stored);
+  }
+
   Future<DateTime?> _lastViewed(String channelId, String? rootId) async {
     if (rootId == null) {
       return (await (db.select(

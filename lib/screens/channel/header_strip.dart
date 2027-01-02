@@ -36,27 +36,23 @@ class _HeaderStripState extends ConsumerState<HeaderStrip> {
     );
     final key = 'header:${info.id}:${header.hashCode}';
     final line = header.replaceAll(RegExp(r'\s*\n\s*'), ' ');
-    final body = MessageEnvironment(
-      url: widget.url,
-      teamId: info.teamId,
-      child: _open
-          ? PostBody(
-              postId: key,
-              message: header,
+    final body = _open
+        ? PostBody(
+            postId: key,
+            message: header,
+            collapsible: false,
+            style: style,
+          )
+        : DefaultTextStyle.merge(
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            child: PostBody(
+              postId: '$key:line',
+              message: line,
               collapsible: false,
               style: style,
-            )
-          : DefaultTextStyle.merge(
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              child: PostBody(
-                postId: '$key:line',
-                message: line,
-                collapsible: false,
-                style: style,
-              ),
             ),
-    );
+          );
     final iconSize = (style.fontSize ?? 12) * 1.5;
     final text = LayoutBuilder(
       builder: (context, constraints) {
@@ -93,19 +89,24 @@ class _HeaderStripState extends ConsumerState<HeaderStrip> {
         );
       },
     );
-    return Material(
-      color: theme.colorScheme.surfaceContainerLow,
-      child: SizedBox(
-        width: double.infinity,
-        child: AnimatedSize(
-          alignment: Alignment.topCenter,
-          duration: motion(context, const Duration(milliseconds: 200)),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: Spacing.md,
-              vertical: Spacing.xs,
+    // Outside the animation: the strip has its height from the first frame on.
+    return MessageEnvironment(
+      url: widget.url,
+      teamId: info.teamId,
+      child: Material(
+        color: theme.colorScheme.surfaceContainerLow,
+        child: SizedBox(
+          width: double.infinity,
+          child: AnimatedSize(
+            alignment: Alignment.topCenter,
+            duration: motion(context, const Duration(milliseconds: 200)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: Spacing.md,
+                vertical: Spacing.xs,
+              ),
+              child: text,
             ),
-            child: text,
           ),
         ),
       ),

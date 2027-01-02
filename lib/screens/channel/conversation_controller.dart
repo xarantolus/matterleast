@@ -56,6 +56,10 @@ class Conversation extends _$Conversation {
   var _moved = false;
   DateTime _quietUntil = DateTime(0);
 
+  /// How long the stored messages wait for newer ones before they show.
+  static const _patience = Duration(milliseconds: 800);
+  Timer? _waiting;
+
   bool get _isThread => rootId != null;
   String get _scope => _isThread ? 'thread' : 'channel';
   String get _scopeId => rootId ?? channelId;
@@ -70,6 +74,7 @@ class Conversation extends _$Conversation {
     DesktopShell.focus.addListener(_focusChanged);
     ref.onDispose(() {
       DesktopShell.focus.removeListener(_focusChanged);
+      _waiting?.cancel();
       unawaited(_subscription?.cancel());
       unawaited(_caughtUp?.cancel());
       _session?.runner.cancelOwner(this);
@@ -151,7 +156,13 @@ class Conversation extends _$Conversation {
       _keepAt = await ConversationViews(session.db).postCreatedAt(saved.postId);
     }
     if (!ref.mounted) return;
-    state = state.copyWith(saved: facts.saved);
+    final behind =
+        state.highlightPostId == null &&
+        (session.connection.mayLack ||
+            await _views.misses(channelId, rootId: rootId));
+    if (!ref.mounted) return;
+    state = state.copyWith(saved: facts.saved, behind: behind);
+    if (behind) _waiting = Timer(_patience, _showStored);
     _watch();
     _caughtUp = session.connection.caughtUp.listen(
       (_) => unawaited(_catchUp()),
@@ -161,6 +172,27 @@ class Conversation extends _$Conversation {
       unawaited(
         _actions!.channelStats(channelId, owner: this).catchError((_) {}),
       );
+    }
+  }
+
+  ConversationViews get _views => ConversationViews(_session!.db);
+
+  void _showStored() {
+    _waiting?.cancel();
+    if (ref.mounted) state = state.copyWith(behind: false);
+  }
+
+  /// Shows the list once the window has what the refresh stored.
+  Future<void> _showWhenCurrent() async {
+    if (!state.behind || state.refreshing) return;
+    final newest = await _views.newestShown(channelId, rootId: rootId);
+    if (!ref.mounted) return;
+    final window = state.window;
+    final shown = window?.posts.firstOrNull?.createAt;
+    if (newest == null ||
+        (window?.newerApart ?? false) ||
+        (shown != null && !shown.isBefore(newest))) {
+      _showStored();
     }
   }
 
@@ -231,6 +263,7 @@ class Conversation extends _$Conversation {
       _pendingRead = true;
       if (!appInFront()) _unseen = true;
     }
+    unawaited(_showWhenCurrent());
     _maybeMarkRead();
   }
 
@@ -328,6 +361,7 @@ class Conversation extends _$Conversation {
       await _raiseUnreadUntil();
       if (ref.mounted) {
         state = state.copyWith(refreshing: false);
+        unawaited(_showWhenCurrent());
         _pendingRead = true;
         _maybeMarkRead();
       }
@@ -336,6 +370,7 @@ class Conversation extends _$Conversation {
         state = state.copyWith(
           refreshing: false,
           refreshFailure: ApiError.of(e),
+          behind: false,
         );
       }
     }

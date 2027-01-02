@@ -113,7 +113,7 @@ void main() {
         memberCount: 2,
       ),
     );
-    expect(conversationSubtitle(direct), isNull);
+    expect(conversationSubtitle(direct), '');
     expect(
       conversationSubtitle(
         direct,

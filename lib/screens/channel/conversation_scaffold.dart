@@ -43,6 +43,7 @@ class ConversationScaffold extends ConsumerWidget {
     this.startText,
     this.onOpenThread,
     this.header,
+    this.headerReady = true,
     this.focusComposer = false,
     this.dropTarget = 'this conversation',
     super.key,
@@ -62,6 +63,9 @@ class ConversationScaffold extends ConsumerWidget {
 
   /// Shown between the app bar and the messages, such as bookmarks.
   final Widget? header;
+
+  /// Whether what [header] shows is known; the messages wait for it.
+  final bool headerReady;
 
   /// The composer takes the keyboard when it shows.
   final bool focusComposer;
@@ -148,6 +152,7 @@ class ConversationScaffold extends ConsumerWidget {
                                           channelId,
                                           rootId,
                                         ),
+                                  ready: headerReady,
                                   startText: startText,
                                   list: list,
                                   onOpenThread: onOpenThread,
