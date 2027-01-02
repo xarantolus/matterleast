@@ -23,6 +23,7 @@ import 'package:matterleast/ui/empty_state.dart';
 import 'package:matterleast/ui/focus_region.dart';
 import 'package:matterleast/ui/message_preview_tile.dart';
 import 'package:matterleast/ui/refresh_area.dart';
+import 'package:matterleast/ui/spinner.dart';
 import 'package:matterleast/ui/tokens.dart';
 
 /// Unread conversations, mentions, followed threads and saved messages
@@ -159,7 +160,7 @@ class _HomePaneState extends ConsumerState<HomePane> {
                 HomeLoading() => const [
                   SliverFillRemaining(
                     hasScrollBody: false,
-                    child: Center(child: CircularProgressIndicator.adaptive()),
+                    child: Center(child: Spinner()),
                   ),
                 ],
                 HomeFailed(:final title, :final detail) => [

@@ -20,6 +20,7 @@ import 'package:matterleast/ui/confirm_dialog.dart';
 import 'package:matterleast/ui/content_page.dart';
 import 'package:matterleast/ui/empty_state.dart';
 import 'package:matterleast/ui/failed_state.dart';
+import 'package:matterleast/ui/spinner.dart';
 import 'package:matterleast/ui/try_action.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -306,7 +307,7 @@ class _JoinTeamScreenState extends ConsumerState<JoinTeamScreen> {
           host: _host,
           onRetry: () => ref.invalidate(joinableTeamListProvider(widget.url)),
         ),
-        _ => const Center(child: CircularProgressIndicator.adaptive()),
+        _ => const Center(child: Spinner()),
       },
     );
   }

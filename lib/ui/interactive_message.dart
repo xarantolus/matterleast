@@ -20,6 +20,7 @@ import 'package:matterleast/ui/markdown/show_more.dart';
 import 'package:matterleast/ui/motion.dart';
 import 'package:matterleast/ui/sheet_header.dart';
 import 'package:matterleast/ui/smooth_clip.dart';
+import 'package:matterleast/ui/spinner.dart';
 import 'package:matterleast/ui/tokens.dart';
 
 const _good = Color(0xFF339970);
@@ -603,7 +604,7 @@ class _ButtonState extends State<_Button> with _Acting {
             children: [
               const SizedBox.square(
                 dimension: 16,
-                child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+                child: Spinner(strokeWidth: 2),
               ),
               Flexible(child: _Label(b.text)),
             ],
@@ -750,7 +751,7 @@ class _SelectState extends State<_Select> with _Acting {
               if (busy)
                 const SizedBox.square(
                   dimension: 16,
-                  child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+                  child: Spinner(strokeWidth: 2),
                 )
               else
                 const Icon(Icons.arrow_drop_down),

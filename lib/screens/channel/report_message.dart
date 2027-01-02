@@ -5,6 +5,7 @@ import 'package:matterleast/data/actions/content_flagging.dart';
 import 'package:matterleast/domain/post_list.dart';
 import 'package:matterleast/domain/sign_in_problems.dart';
 import 'package:matterleast/ui/app_sheet.dart';
+import 'package:matterleast/ui/spinner.dart';
 import 'package:matterleast/ui/tokens.dart';
 import 'package:matterleast/ui/try_action.dart';
 
@@ -97,9 +98,7 @@ class _ReportSheetState extends State<_ReportSheet> {
                     child: const Text('Retry'),
                   ),
                 ] else
-                  const CircularProgressIndicator.adaptive(
-                    semanticsLabel: 'Loading reasons',
-                  ),
+                  const Spinner(semanticsLabel: 'Loading reasons'),
               ],
             );
           }

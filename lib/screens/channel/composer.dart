@@ -57,6 +57,7 @@ import 'package:matterleast/ui/person_tile.dart';
 import 'package:matterleast/ui/picture_decoding.dart';
 import 'package:matterleast/ui/post_files.dart';
 import 'package:matterleast/ui/sheet_header.dart';
+import 'package:matterleast/ui/spinner.dart';
 import 'package:matterleast/ui/tokens.dart';
 import 'package:pasteboard/pasteboard.dart';
 import 'package:path/path.dart' as p;
@@ -1533,7 +1534,7 @@ class AttachmentStrip extends ConsumerWidget {
                             if (a.uploading)
                               Align(
                                 alignment: Alignment.bottomCenter,
-                                child: LinearProgressIndicator(
+                                child: ProgressBar(
                                   value: a.progress > 0 && !stalled
                                       ? a.progress
                                       : null,

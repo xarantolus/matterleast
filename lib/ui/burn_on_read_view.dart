@@ -6,6 +6,7 @@ import 'package:matterleast/app/composer_providers.dart';
 import 'package:matterleast/domain/burn_on_read.dart';
 import 'package:matterleast/domain/post_list.dart';
 import 'package:matterleast/ui/markdown/post_environment.dart';
+import 'package:matterleast/ui/spinner.dart';
 import 'package:matterleast/ui/tokens.dart';
 import 'package:matterleast/ui/try_action.dart';
 
@@ -84,7 +85,7 @@ class _BurnOnReadViewState extends ConsumerState<BurnOnReadView> {
               icon: _revealing
                   ? const SizedBox.square(
                       dimension: 18,
-                      child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+                      child: Spinner(strokeWidth: 2),
                     )
                   : const Icon(Icons.visibility_outlined),
               label: const Text('View message'),

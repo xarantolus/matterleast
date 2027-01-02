@@ -20,6 +20,7 @@ import 'package:matterleast/ui/emoji_glyph.dart';
 import 'package:matterleast/ui/failed_state.dart';
 import 'package:matterleast/ui/post_files.dart';
 import 'package:matterleast/ui/presence_dot.dart';
+import 'package:matterleast/ui/spinner.dart';
 import 'package:matterleast/ui/tokens.dart';
 import 'package:matterleast/ui/try_action.dart';
 import 'package:matterleast/ui/user_avatar.dart';
@@ -62,7 +63,7 @@ class UserProfileSheet extends ConsumerWidget {
             host: hostOf(url),
             onRetry: () => ref.invalidate(profileRefreshProvider(url, userId)),
           ),
-          _ => const Center(child: CircularProgressIndicator.adaptive()),
+          _ => const Center(child: Spinner()),
         },
       );
     }

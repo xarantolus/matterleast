@@ -15,6 +15,7 @@ import 'package:matterleast/ui/density.dart';
 import 'package:matterleast/ui/file_icon.dart';
 import 'package:matterleast/ui/hover_tint.dart';
 import 'package:matterleast/ui/post_files.dart';
+import 'package:matterleast/ui/spinner.dart';
 import 'package:matterleast/ui/tokens.dart';
 import 'package:matterleast/ui/user_avatar.dart';
 
@@ -395,7 +396,7 @@ class _FileRowState extends ConsumerState<FileRow> {
         subtitle: running
             ? Padding(
                 padding: const EdgeInsets.only(top: Spacing.xs),
-                child: LinearProgressIndicator(value: progress),
+                child: ProgressBar(value: progress),
               )
             : Text.rich(
                 maxLines: 2,
@@ -444,7 +445,7 @@ class _FileRowState extends ConsumerState<FileRow> {
             : _locating
             ? const SizedBox.square(
                 dimension: 24,
-                child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+                child: Spinner(strokeWidth: 2),
               )
             : Row(
                 mainAxisSize: MainAxisSize.min,

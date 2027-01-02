@@ -13,6 +13,7 @@ import 'package:matterleast/screens/settings/settings_widgets.dart';
 import 'package:matterleast/ui/confirm_dialog.dart';
 import 'package:matterleast/ui/content_page.dart';
 import 'package:matterleast/ui/failed_state.dart';
+import 'package:matterleast/ui/spinner.dart';
 import 'package:matterleast/ui/try_action.dart';
 
 /// The account's notification settings on one server.
@@ -74,7 +75,7 @@ class _NotificationSettingsPageState
               onRetry: () =>
                   ref.invalidate(notifySettingsRefreshProvider(_url)),
             )
-          : const Center(child: CircularProgressIndicator.adaptive()),
+          : const Center(child: Spinner()),
     );
   }
 

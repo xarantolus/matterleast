@@ -11,6 +11,8 @@ import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matterleast/api/api_error.dart';
+import 'package:matterleast/app/desktop/desktop_shell.dart';
+import 'package:matterleast/app/desktop/window_visibility.dart';
 import 'package:matterleast/app/file_providers.dart';
 import 'package:matterleast/app/image_providers.dart';
 import 'package:matterleast/app/keyboard_shortcuts.dart';
@@ -1014,11 +1016,14 @@ class GalleryStandIn extends StatelessWidget {
             ),
             SizedBox.square(
               dimension: 36,
-              child: CircularProgressIndicator(
-                value: share,
-                strokeWidth: 3,
-                color: Colors.white,
-                backgroundColor: share == null ? null : Colors.white24,
+              child: TickersWhile(
+                active: DesktopShell.focus,
+                child: CircularProgressIndicator(
+                  value: share,
+                  strokeWidth: 3,
+                  color: Colors.white,
+                  backgroundColor: share == null ? null : Colors.white24,
+                ),
               ),
             ),
           ],

@@ -16,6 +16,7 @@ import 'package:matterleast/screens/search/switch_picker.dart';
 import 'package:matterleast/ui/empty_state.dart';
 import 'package:matterleast/ui/progress_slot.dart';
 import 'package:matterleast/ui/slide_route.dart';
+import 'package:matterleast/ui/spinner.dart';
 import 'package:matterleast/ui/tokens.dart';
 import 'package:matterleast/ui/try_action.dart';
 import 'package:path/path.dart' as p;
@@ -205,7 +206,7 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
           ],
         ),
         body: stored == null
-            ? const Center(child: CircularProgressIndicator.adaptive())
+            ? const Center(child: Spinner())
             : server == null
             ? EmptyState(
                 icon: Icons.dns_outlined,

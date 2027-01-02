@@ -17,6 +17,7 @@ import 'package:matterleast/screens/root/open_panes.dart';
 import 'package:matterleast/ui/call_status_line.dart';
 import 'package:matterleast/ui/confirm_dialog.dart';
 import 'package:matterleast/ui/content_page.dart';
+import 'package:matterleast/ui/spinner.dart';
 import 'package:matterleast/ui/tokens.dart';
 import 'package:matterleast/ui/try_action.dart';
 
@@ -138,9 +139,7 @@ class _StatusLine extends StatelessWidget {
             children: [
               SizedBox.square(
                 dimension: 20,
-                child: busy
-                    ? const CircularProgressIndicator(strokeWidth: 2)
-                    : null,
+                child: busy ? const Spinner(strokeWidth: 2) : null,
               ),
               Expanded(
                 child: connection.phase == CallPhase.ended

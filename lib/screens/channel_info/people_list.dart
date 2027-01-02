@@ -11,6 +11,7 @@ import 'package:matterleast/screens/channel_info/paged_search_controller.dart';
 import 'package:matterleast/screens/search/quick_search.dart';
 import 'package:matterleast/ui/empty_state.dart';
 import 'package:matterleast/ui/failed_state.dart';
+import 'package:matterleast/ui/spinner.dart';
 import 'package:matterleast/ui/tokens.dart';
 
 /// A searchable list of people from the server, a page at a time, with
@@ -132,13 +133,13 @@ class _PeopleListState extends ConsumerState<PeopleList> {
         SizedBox(
           height: 3,
           child: busy && local.isNotEmpty
-              ? const LinearProgressIndicator(minHeight: 3)
+              ? const ProgressBar(minHeight: 3)
               : null,
         ),
         Expanded(
           child: local.isEmpty
               ? busy
-                    ? const Center(child: CircularProgressIndicator.adaptive())
+                    ? const Center(child: Spinner())
                     : list.error != null
                     ? FailedState(
                         title: "Couldn't load people",

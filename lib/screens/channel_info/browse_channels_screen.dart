@@ -19,6 +19,7 @@ import 'package:matterleast/ui/content_page.dart';
 import 'package:matterleast/ui/empty_state.dart';
 import 'package:matterleast/ui/failed_state.dart';
 import 'package:matterleast/ui/slide_route.dart';
+import 'package:matterleast/ui/spinner.dart';
 import 'package:matterleast/ui/tokens.dart';
 import 'package:matterleast/ui/try_action.dart';
 
@@ -191,7 +192,7 @@ class _BrowseChannelsScreenState extends ConsumerState<BrowseChannelsScreen> {
             SizedBox(
               height: 3,
               child: busy && shown.isNotEmpty
-                  ? const LinearProgressIndicator(minHeight: 3)
+                  ? const ProgressBar(minHeight: 3)
                   : null,
             ),
             Expanded(
@@ -200,9 +201,7 @@ class _BrowseChannelsScreenState extends ConsumerState<BrowseChannelsScreen> {
                             (term.isNotEmpty &&
                                 list.found == null &&
                                 !_archived)
-                        ? const Center(
-                            child: CircularProgressIndicator.adaptive(),
-                          )
+                        ? const Center(child: Spinner())
                         : list.error != null
                         ? FailedState(
                             title: "Couldn't load channels",

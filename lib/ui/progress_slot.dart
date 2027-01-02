@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:matterleast/ui/spinner.dart';
 
 /// The 3 dp slot under an app bar that holds the progress bar while
 /// something runs. It is always there, so content never moves. With a
@@ -66,8 +67,6 @@ class _ProgressSlotState extends State<ProgressSlot> {
   @override
   Widget build(BuildContext context) => SizedBox(
     height: 3,
-    child: _shown
-        ? const LinearProgressIndicator(minHeight: 3)
-        : const SizedBox.shrink(),
+    child: _shown ? const ProgressBar(minHeight: 3) : const SizedBox.shrink(),
   );
 }

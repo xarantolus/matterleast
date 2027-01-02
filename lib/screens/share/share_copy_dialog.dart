@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:matterleast/domain/post_files.dart';
+import 'package:matterleast/ui/spinner.dart';
 import 'package:share_intake/share_intake.dart';
 
 /// Shown while shared files take a moment to copy; Cancel stops the copy.
@@ -25,7 +26,7 @@ class ShareCopyDialog extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            LinearProgressIndicator(
+            ProgressBar(
               value: total == null || total == 0 ? null : value.done / total,
             ),
             const SizedBox(height: 12),

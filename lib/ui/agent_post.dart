@@ -14,6 +14,7 @@ import 'package:matterleast/domain/sign_in_problems.dart';
 import 'package:matterleast/ui/clickable.dart';
 import 'package:matterleast/ui/markdown/post_body.dart';
 import 'package:matterleast/ui/markdown/post_environment.dart';
+import 'package:matterleast/ui/spinner.dart';
 import 'package:matterleast/ui/tokens.dart';
 import 'package:matterleast/ui/try_action.dart';
 
@@ -142,7 +143,7 @@ class AgentPostBody extends ConsumerWidget {
               children: [
                 const SizedBox.square(
                   dimension: 14,
-                  child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+                  child: Spinner(strokeWidth: 2),
                 ),
                 const SizedBox(width: Spacing.sm),
                 Text('Generating response…', style: muted),

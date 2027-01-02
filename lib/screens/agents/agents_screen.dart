@@ -16,6 +16,7 @@ import 'package:matterleast/ui/content_page.dart';
 import 'package:matterleast/ui/context_menu.dart';
 import 'package:matterleast/ui/empty_state.dart';
 import 'package:matterleast/ui/refresh_area.dart';
+import 'package:matterleast/ui/spinner.dart';
 import 'package:matterleast/ui/tokens.dart';
 import 'package:matterleast/ui/try_action.dart';
 import 'package:matterleast/ui/user_avatar.dart';
@@ -157,9 +158,7 @@ class _AgentsScreenState extends ConsumerState<AgentsScreen> {
             child: const Text('Retry'),
           ),
         ),
-        AsyncValue(value: null) => const Center(
-          child: CircularProgressIndicator.adaptive(),
-        ),
+        AsyncValue(value: null) => const Center(child: Spinner()),
         _ when bot == null => const EmptyState(
           icon: Icons.smart_toy_outlined,
           title: 'No agents for you',
@@ -221,7 +220,7 @@ class _History extends ConsumerWidget {
           ),
         );
       }
-      return const Center(child: CircularProgressIndicator.adaptive());
+      return const Center(child: Spinner());
     }
     if (list.isEmpty) {
       return EmptyState(

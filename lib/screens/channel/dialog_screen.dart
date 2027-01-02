@@ -16,6 +16,7 @@ import 'package:matterleast/domain/time_labels.dart';
 import 'package:matterleast/ui/clickable.dart';
 import 'package:matterleast/ui/narrow_page.dart';
 import 'package:matterleast/ui/picker_modes.dart';
+import 'package:matterleast/ui/spinner.dart';
 import 'package:matterleast/ui/tokens.dart';
 
 /// Shows the dialogs integrations open for this device while the screen
@@ -286,7 +287,7 @@ class _DialogScreenState extends ConsumerState<DialogScreen> {
           bottom: PreferredSize(
             preferredSize: const Size.fromHeight(3),
             child: _sending
-                ? const LinearProgressIndicator(minHeight: 3)
+                ? const ProgressBar(minHeight: 3)
                 : const SizedBox(height: 3),
           ),
         ),
@@ -380,7 +381,7 @@ class _DialogScreenState extends ConsumerState<DialogScreen> {
                   child: pressing
                       ? const SizedBox.square(
                           dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: Spinner(strokeWidth: 2),
                         )
                       : Text(e.displayName ?? e.name),
                 ),

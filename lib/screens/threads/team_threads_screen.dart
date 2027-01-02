@@ -19,6 +19,7 @@ import 'package:matterleast/ui/empty_state.dart';
 import 'package:matterleast/ui/failed_state.dart';
 import 'package:matterleast/ui/message_preview_tile.dart';
 import 'package:matterleast/ui/page_tabs.dart';
+import 'package:matterleast/ui/spinner.dart';
 import 'package:matterleast/ui/tokens.dart';
 import 'package:matterleast/ui/try_action.dart';
 
@@ -207,7 +208,7 @@ class _ThreadList extends StatelessWidget {
         if (all == null || items == null || (all.isEmpty && refreshing))
           const SliverFillRemaining(
             hasScrollBody: false,
-            child: Center(child: CircularProgressIndicator.adaptive()),
+            child: Center(child: Spinner()),
           )
         else if (all.isEmpty && failure != null)
           SliverFillRemaining(

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:matterleast/ui/motion.dart';
+import 'package:matterleast/ui/spinner.dart';
 
 /// A centred spinner that fades in after a beat, so a load that ends at once
 /// shows none.
@@ -13,6 +14,6 @@ class DelayedSpinner extends StatelessWidget {
     curve: const Interval(0.5, 1),
     builder: (context, opacity, child) =>
         Opacity(opacity: opacity, child: child),
-    child: const Center(child: CircularProgressIndicator.adaptive()),
+    child: const Center(child: Spinner()),
   );
 }

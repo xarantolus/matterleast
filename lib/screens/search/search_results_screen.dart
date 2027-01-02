@@ -27,6 +27,7 @@ import 'package:matterleast/ui/message_preview_tile.dart';
 import 'package:matterleast/ui/pane_label.dart';
 import 'package:matterleast/ui/picker_modes.dart';
 import 'package:matterleast/ui/refresh_area.dart';
+import 'package:matterleast/ui/spinner.dart';
 import 'package:matterleast/ui/tokens.dart';
 
 /// The app bar's search button.
@@ -288,11 +289,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                         },
                       )
                     : requests == null
-                    ? const FillScrollable(
-                        child: Center(
-                          child: CircularProgressIndicator.adaptive(),
-                        ),
-                      )
+                    ? const FillScrollable(child: Center(child: Spinner()))
                     : RefreshArea(
                         onRefresh: _refresh,
                         child: _tab == SearchTab.messages
@@ -756,9 +753,7 @@ class _MessageResults extends ConsumerWidget {
         ),
     ];
     return switch (mergeSearch(sources)) {
-      SearchLoading() => const FillScrollable(
-        child: Center(child: CircularProgressIndicator.adaptive()),
-      ),
+      SearchLoading() => const FillScrollable(child: Center(child: Spinner())),
       SearchEmpty() => _NoResults(query: query),
       SearchFailed(:final cause) => _Failed(cause: cause, onRetry: onRetry),
       SearchShown(:final failures) => _PostList(
@@ -935,9 +930,7 @@ class _FileResults extends ConsumerWidget {
         ),
     ];
     return switch (mergeSearch(sources)) {
-      SearchLoading() => const FillScrollable(
-        child: Center(child: CircularProgressIndicator.adaptive()),
-      ),
+      SearchLoading() => const FillScrollable(child: Center(child: Spinner())),
       SearchEmpty() when query.isEmpty && !filtered => const FillScrollable(
         child: EmptyState(
           icon: Icons.description_outlined,
@@ -1103,7 +1096,7 @@ class _FileListState extends ConsumerState<_FileList> {
                 const SliverToBoxAdapter(
                   child: Padding(
                     padding: EdgeInsets.all(Spacing.lg),
-                    child: LinearProgressIndicator(minHeight: 4),
+                    child: ProgressBar(minHeight: 4),
                   ),
                 ),
               if (moreFailure != null)

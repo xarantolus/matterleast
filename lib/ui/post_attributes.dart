@@ -9,6 +9,7 @@ import 'package:matterleast/domain/profile_attributes.dart';
 import 'package:matterleast/domain/sign_in_problems.dart';
 import 'package:matterleast/ui/app_sheet.dart';
 import 'package:matterleast/ui/clickable.dart';
+import 'package:matterleast/ui/spinner.dart';
 import 'package:matterleast/ui/tokens.dart';
 import 'package:matterleast/ui/try_action.dart';
 
@@ -168,7 +169,7 @@ class _SheetState extends ConsumerState<_PostAttributesSheet> {
             child: Text('Post attributes', style: text.titleMedium),
           ),
           if (setup.isLoading)
-            const LinearProgressIndicator()
+            const ProgressBar()
           else if (fields.isEmpty)
             const Padding(
               padding: EdgeInsets.all(Spacing.lg),

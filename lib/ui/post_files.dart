@@ -31,6 +31,7 @@ import 'package:matterleast/ui/markdown/code_block.dart';
 import 'package:matterleast/ui/markdown/image_box.dart';
 import 'package:matterleast/ui/markdown/post_environment.dart';
 import 'package:matterleast/ui/server_image.dart';
+import 'package:matterleast/ui/spinner.dart';
 import 'package:matterleast/ui/tokens.dart';
 
 const _gap = 4.0;
@@ -483,7 +484,7 @@ class FileCard extends ConsumerWidget {
             subtitle: running
                 ? Padding(
                     padding: const EdgeInsets.only(top: Spacing.xs),
-                    child: LinearProgressIndicator(value: progress),
+                    child: ProgressBar(value: progress),
                   )
                 : Text(
                     [

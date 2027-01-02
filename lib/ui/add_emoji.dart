@@ -9,6 +9,7 @@ import 'package:matterleast/domain/emoji_rules.dart';
 import 'package:matterleast/domain/sign_in_problems.dart';
 import 'package:matterleast/ui/app_sheet.dart';
 import 'package:matterleast/ui/clickable.dart';
+import 'package:matterleast/ui/spinner.dart';
 import 'package:matterleast/ui/tokens.dart';
 
 /// An image the user chose for a new emoji.
@@ -214,7 +215,7 @@ class _AddEmojiFormState extends ConsumerState<AddEmojiForm> {
               ),
             ),
           const SizedBox(height: Spacing.lg),
-          if (_busy) const LinearProgressIndicator(),
+          if (_busy) const ProgressBar(),
           if (_busy) const SizedBox(height: Spacing.md),
           Align(
             alignment: Alignment.centerRight,

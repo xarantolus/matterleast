@@ -12,6 +12,7 @@ import 'package:matterleast/screens/channel/message_menu.dart';
 import 'package:matterleast/ui/app_sheet.dart';
 import 'package:matterleast/ui/confirm_dialog.dart';
 import 'package:matterleast/ui/markdown/post_body.dart';
+import 'package:matterleast/ui/spinner.dart';
 import 'package:matterleast/ui/tokens.dart';
 
 /// Shows the earlier versions of the user's own message, with a way to put
@@ -105,7 +106,7 @@ class _EditHistoryState extends State<_EditHistory> {
           Text('Edit history', style: text.titleMedium),
           const SizedBox(height: Spacing.md),
           if (versions == null)
-            const LinearProgressIndicator()
+            const ProgressBar()
           else if (versions.isEmpty)
             const Text('There are no earlier versions of this message.'),
           for (final version in versions ?? const <EditVersion>[])

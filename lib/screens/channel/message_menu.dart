@@ -25,6 +25,7 @@ import 'package:matterleast/ui/emoji_glyph.dart';
 import 'package:matterleast/ui/emoji_picker.dart';
 import 'package:matterleast/ui/picker_modes.dart';
 import 'package:matterleast/ui/post_attributes.dart';
+import 'package:matterleast/ui/spinner.dart';
 import 'package:matterleast/ui/tokens.dart';
 import 'package:matterleast/ui/try_action.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -480,9 +481,7 @@ class MessageMenu extends ConsumerWidget {
                     ),
                   ],
                 )
-              : const CircularProgressIndicator.adaptive(
-                  semanticsLabel: 'Loading options',
-                ),
+              : const Spinner(semanticsLabel: 'Loading options'),
         ),
       );
     }

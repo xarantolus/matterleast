@@ -27,6 +27,7 @@ import 'package:matterleast/ui/delayed_spinner.dart';
 import 'package:matterleast/ui/empty_state.dart';
 import 'package:matterleast/ui/markdown/show_more.dart';
 import 'package:matterleast/ui/post_tile.dart';
+import 'package:matterleast/ui/spinner.dart';
 import 'package:matterleast/ui/swipe_to_open.dart';
 import 'package:matterleast/ui/tokens.dart';
 
@@ -683,7 +684,7 @@ class _OlderEdge extends StatelessWidget {
             child: Center(
               child: SizedBox.square(
                 dimension: 20,
-                child: CircularProgressIndicator.adaptive(
+                child: Spinner(
                   strokeWidth: 2,
                   semanticsLabel: 'Loading older messages',
                 ),

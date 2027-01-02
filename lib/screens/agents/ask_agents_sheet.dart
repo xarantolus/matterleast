@@ -7,6 +7,7 @@ import 'package:matterleast/domain/sign_in_problems.dart';
 import 'package:matterleast/screens/open_channel.dart';
 import 'package:matterleast/ui/app_sheet.dart';
 import 'package:matterleast/ui/clickable.dart';
+import 'package:matterleast/ui/spinner.dart';
 import 'package:matterleast/ui/tokens.dart';
 import 'package:matterleast/ui/try_action.dart';
 
@@ -108,7 +109,7 @@ class _AskAgentsSheetState extends ConsumerState<_AskAgentsSheet> {
           SizedBox(
             height: 3,
             child: _running || bots.isLoading
-                ? const LinearProgressIndicator(minHeight: 3)
+                ? const ProgressBar(minHeight: 3)
                 : null,
           ),
           if (bots.hasError && bots.value == null)
